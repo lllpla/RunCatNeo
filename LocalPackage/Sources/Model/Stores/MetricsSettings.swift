@@ -19,7 +19,6 @@
  */
 
 import DataSource
-import Foundation
 import Observation
 import SystemInfoKit
 
@@ -27,8 +26,6 @@ import SystemInfoKit
 public final class MetricsSettings: Composable {
     private let appStateClient: AppStateClient
     private let userDefaultsRepository: UserDefaultsRepository
-    private let nsWorkspaceClient: NSWorkspaceClient
-    private let customMetricsService: CustomMetricsService
     private let logService: LogService
     private let systemMetricsService: SystemMetricsService
 
@@ -37,8 +34,6 @@ public final class MetricsSettings: Composable {
     public var showsMetricsBar: Bool
     public var showingMetricsBarNotesSheet: Bool
     public var systemMetricsConfiguration: SystemMetricsConfiguration
-    public var showingAlert: Bool
-    public var error: RCNError?
     public let customMetricsSettings: CustomMetricsSettings
     public let action: (Action) async -> Void
 
@@ -47,22 +42,16 @@ public final class MetricsSettings: Composable {
         showsMetricsBar: Bool? = nil,
         showingMetricsBarNotesSheet: Bool = false,
         systemMetricsConfiguration: SystemMetricsConfiguration? = nil,
-        showingAlert: Bool = false,
-        error: RCNError? = nil,
         customMetricsSettings: CustomMetricsSettings? = nil,
         action: @escaping (Action) async -> Void = { _ in }
     ) {
         self.appStateClient = appDependencies.appStateClient
         self.userDefaultsRepository = .init(appDependencies.userDefaultsClient)
-        self.nsWorkspaceClient = appDependencies.nsWorkspaceClient
-        self.customMetricsService = .init(appDependencies)
         self.logService = .init(appDependencies)
         self.systemMetricsService = .init(appDependencies)
         self.showsMetricsBar = showsMetricsBar ?? userDefaultsRepository.showsMetricsBar
         self.showingMetricsBarNotesSheet = showingMetricsBarNotesSheet
         self.systemMetricsConfiguration = systemMetricsConfiguration ?? userDefaultsRepository.systemMetricsConfiguration
-        self.showingAlert = showingAlert
-        self.error = error
         weak var weakSelf: MetricsSettings? = nil
         self.customMetricsSettings = customMetricsSettings ??
             .init(appDependencies, action: { await weakSelf?.send(.customMetricsSettings($0)) })
@@ -74,6 +63,7 @@ public final class MetricsSettings: Composable {
         switch action {
         case let .viewAppeared(screenName):
             logService.notice(.screenView(name: screenName))
+            refreshSystemMetricsConfiguration()
             task?.cancel()
             task = Task.immediate { [weak self, appStateClient] in
                 let stream = appStateClient.withLock(\.systemMetricsConfigurationChanges.stream)
@@ -102,7 +92,7 @@ public final class MetricsSettings: Composable {
             showsMetricsBar = true
             userDefaultsRepository.showsMetricsBar = true
 
-        case let .monitorsSystemMetricsToggleSwitched(type, isOn):
+        case let .monitorSystemMetricsToggleSwitched(type, isOn):
             func overwrite(isOn: Bool, shows: inout Bool) {
                 shows = shows && isOn
             }
@@ -128,10 +118,6 @@ public final class MetricsSettings: Composable {
             systemMetricsService.toggleSystemMetricsActivation(type: type, isOn: isOn)
             systemMetricsService.emitConfigurationChange()
 
-        case let .customMetricsSettings(.errorOccurred(error)):
-            self.error = error
-            showingAlert = true
-
         case .customMetricsSettings:
             return
         }
@@ -147,7 +133,7 @@ public final class MetricsSettings: Composable {
         case showMetricsBarToggleSwitched(Bool)
         case changedMyMindButtonTapped
         case showButtonTapped
-        case monitorsSystemMetricsToggleSwitched(SystemInfoType, Bool)
+        case monitorSystemMetricsToggleSwitched(SystemInfoType, Bool)
         case customMetricsSettings(CustomMetricsSettings.Action)
     }
 }

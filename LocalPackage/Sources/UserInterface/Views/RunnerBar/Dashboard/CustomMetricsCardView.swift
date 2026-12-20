@@ -25,6 +25,7 @@ import SwiftUI
 // their own accent tint instead of the glass material to keep the two groups visually distinct.
 struct CustomMetricsCardView: View {
     @Environment(\.dashboardTheme) private var theme
+    var symbolNSImage: NSImage?
     var snapshot: CustomMetricsSnapshot
     var isFailed: Bool
     var displayedDate: Date
@@ -39,6 +40,7 @@ struct CustomMetricsCardView: View {
         minimumHeight: CGFloat,
         onSizeChange: @escaping (CGSize) -> Void = { _ in }
     ) {
+        self.symbolNSImage = customMetricsBundle.symbolNSImage
         self.snapshot = customMetricsBundle.snapshot
         self.isFailed = customMetricsBundle.isFailed
         self.displayedDate = displayedDate
@@ -89,9 +91,19 @@ struct CustomMetricsCardView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(accent.tint)
-                Image(systemName: snapshot.displaySymbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(accent.color)
+                Group {
+                    if let symbolNSImage {
+                        Image(nsImage: symbolNSImage)
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 22, height: 22)
+                    } else {
+                        Image(systemName: snapshot.displaySymbol)
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(accent.color)
             }
             .frame(width: 40, height: 40)
             Text(verbatim: snapshot.title)
@@ -111,12 +123,12 @@ struct CustomMetricsCardView: View {
                     HStack(spacing: 6) {
                         Text(verbatim: metric.title)
                             .frame(minWidth: 40, alignment: .leading)
-                        Text(verbatim: columns[0])
+                        metric.valueText(columns[0])
                             .fontWeight(.semibold)
                             .monospacedDigit()
                         Spacer(minLength: 3)
                         if columns.count > 1 {
-                            Text(verbatim: columns[1])
+                            metric.valueText(columns[1])
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
@@ -124,13 +136,7 @@ struct CustomMetricsCardView: View {
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
-                    if let normalizedValue = metric.normalizedValue {
-                        BarGraphView(
-                            value: max(0, min(1, normalizedValue)) * 100,
-                            accent: accent.color,
-                            height: 5
-                        )
-                    }
+                    graph(metric)
                 }
             }
             lastUpdatedLabel
@@ -142,11 +148,12 @@ struct CustomMetricsCardView: View {
             Text(verbatim: metric.title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text(verbatim: metric.formattedValue)
+            metric.valueText(metric.formattedValue)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            graph(metric)
             Rectangle()
                 .fill(theme.border.opacity(0.7))
                 .frame(height: 1)
@@ -155,6 +162,14 @@ struct CustomMetricsCardView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.accent(for: .cpu).tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    @ViewBuilder private func graph(_ metric: CustomMetric) -> some View {
+        if let value = metric.barGraphValue {
+            BarGraphView(value: value, accent: accent.color, height: 5)
+        } else if let values = metric.lineGraphValues {
+            LineGraphView(values: values, accent: accent.color, width: nil)
+        }
     }
 
     private var lastUpdatedLabel: some View {

@@ -55,6 +55,7 @@ public final class GeneralSettings: Composable {
     public func reduce(_ action: Action) async {
         switch action {
         case let .viewAppeared(screenName):
+            launchesAtLogin = launchAtLoginRepository.isEnabled
             logService.notice(.screenView(name: screenName))
 
         case let .updateIntervalPickerSelected(interval):

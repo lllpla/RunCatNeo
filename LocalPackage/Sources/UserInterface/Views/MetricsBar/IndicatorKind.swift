@@ -26,6 +26,8 @@ enum IndicatorKind {
     case spacer
     case usageFullLabel
     case usageHalfLabel
+    case circularGauge
+    case linearGauge
 
     var size: CGSize {
         switch self {
@@ -39,20 +41,26 @@ enum IndicatorKind {
             CGSize(width: 40.0, height: 16.0)
         case .usageHalfLabel:
             CGSize(width: 46.0, height: 8.0)
+        case .circularGauge:
+            CGSize(width: 16.0, height: 16.0)
+        case .linearGauge:
+            CGSize(width: 8.0, height: 16.0)
         }
     }
 
-    // Long custom metric values (e.g. "周 ¥1,234.56 / 月 ¥5,678.90") used to be
-    // clipped at 80pt and overflowed into the next indicator. 160pt fits the
-    // longest realistic producer-side summary; the menu bar still bounds the
-    // total width via Image(size:), so an absurdly long string is cut at the
-    // bitmap edge instead of overlapping neighbors.
     static let customValueLabelMaxWidth = 160.0
 
+    static func capacityLabelSize(for text: String) -> CGSize {
+        CGSize(width: measuredLabelWidth(of: text), height: 16.0)
+    }
+
     static func customValueLabelSize(for text: String) -> CGSize {
+        CGSize(width: min(measuredLabelWidth(of: text), customValueLabelMaxWidth), height: 16.0)
+    }
+
+    private static func measuredLabelWidth(of text: String) -> CGFloat {
         let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         let measuredWidth = NSAttributedString(string: text, attributes: [.font: font]).size().width
-        let width = min(ceil(measuredWidth) + 4.0, customValueLabelMaxWidth)
-        return CGSize(width: width, height: 16.0)
+        return ceil(measuredWidth) + 4.0
     }
 }

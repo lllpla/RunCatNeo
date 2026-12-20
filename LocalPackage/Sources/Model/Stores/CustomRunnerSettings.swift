@@ -181,7 +181,7 @@ public final class CustomRunnerSettings: Composable {
         case let .fileImporterResponse(.success(urls)):
             do {
                 for url in urls {
-                    guard urlClient.startAccessingSecurityScopedResource(url) else { return }
+                    guard urlClient.startAccessingSecurityScopedResource(url) else { continue }
                     defer {
                         urlClient.stopAccessingSecurityScopedResource(url)
                     }
@@ -265,7 +265,7 @@ public final class CustomRunnerSettings: Composable {
               (10 ... 100).contains(cgImage.width) else {
             throw RCNError.customRunner(.invalidFrameImage)
         }
-        guard frameImages.count <= 30 else {
+        guard frameImages.count < 30 else {
             throw RCNError.customRunner(.frameLimitExceeded)
         }
         frameImages.append(.init(id: uuidClient.create(), cgImage: cgImage))

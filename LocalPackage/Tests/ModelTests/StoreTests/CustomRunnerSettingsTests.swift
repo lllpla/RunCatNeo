@@ -6,6 +6,40 @@ import Testing
 @testable import Model
 
 struct CustomRunnerSettingsTests {
+    @MainActor @Test
+    func send_filesDropped_forwards_error_when_frame_limit_is_reached() async {
+        let recorder = errorRecorder()
+        let frameImages = (0 ..< 30).map { _ in FrameImage.dummy() }
+        let sut = CustomRunnerSettings(
+            .testDependencies(),
+            frameImages: frameImages,
+            action: recorder.action
+        )
+        await sut.send(.filesDropped([URL.fixture(name: "solid_red_30x36")]))
+        #expect(recorder.lock.withLock(\.self) == .customRunner(.frameLimitExceeded))
+        #expect(sut.frameImages == frameImages)
+    }
+
+    @MainActor @Test
+    func send_fileImporterResponse_imports_remaining_frame_images_after_inaccessible_one() async {
+        let recorder = errorRecorder()
+        let inaccessibleURL = URL(filePath: "/tmp/inaccessible.png")
+        let urlClient = testDependency(of: URLClient.self) {
+            $0.startAccessingSecurityScopedResource = { $0 != inaccessibleURL }
+            $0.stopAccessingSecurityScopedResource = { _ in }
+        }
+        let sut = CustomRunnerSettings(
+            .testDependencies(urlClient: urlClient),
+            action: recorder.action
+        )
+        await sut.send(.fileImporterResponse(.success([
+            inaccessibleURL,
+            URL.fixture(name: "solid_red_30x36"),
+        ])))
+        #expect(sut.frameImages.count == 1)
+        #expect(recorder.lock.withLock(\.self) == nil)
+    }
+
     private var customRunner: Runner {
         Runner(id: "custom-runner", name: "Custom Runner", isTemplate: false, frameOrder: .custom([0]))
     }

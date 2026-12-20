@@ -39,7 +39,7 @@ public final class MetricsBarSettings: Composable {
     public init(
         _ appDependencies: AppDependencies,
         metricsBarConfiguration: MetricsBarConfiguration? = nil,
-        customMetricsSources: [CustomMetricsSource]? = nil,
+        customMetricsSources: [CustomMetricsSource] = [],
         action: @escaping (Action) async -> Void =  { _ in }
     ) {
         self.appStateClient = appDependencies.appStateClient
@@ -47,7 +47,7 @@ public final class MetricsBarSettings: Composable {
         self.logService = .init(appDependencies)
         self.systemMetricsService = .init(appDependencies)
         self.metricsBarConfiguration = metricsBarConfiguration ?? userDefaultsRepository.metricsBarConfiguration
-        self.customMetricsSources = customMetricsSources ?? userDefaultsRepository.customMetricsConfiguration.sources
+        self.customMetricsSources = customMetricsSources
         self.action = action
     }
 
@@ -55,13 +55,12 @@ public final class MetricsBarSettings: Composable {
         switch action {
         case let .viewAppeared(screenName):
             logService.notice(.screenView(name: screenName))
-            metricsBarConfiguration = userDefaultsRepository.metricsBarConfiguration
-            customMetricsSources = userDefaultsRepository.customMetricsConfiguration.sources
+            updateCustomMetricsConfiguration(sources: appStateClient.withLock(\.customMetricsSources.latestValue) ?? [])
             task?.cancel()
             task = Task.immediate { [weak self, appStateClient] in
-                let stream = appStateClient.withLock(\.customMetricsConfigurationChanges.stream)
-                for await _ in stream {
-                    self?.updateCustomMetricsConfiguration()
+                let stream = appStateClient.withLock(\.customMetricsSources.stream)
+                for await sources in stream {
+                    self?.updateCustomMetricsConfiguration(sources: sources)
                 }
             }
 
@@ -69,60 +68,97 @@ public final class MetricsBarSettings: Composable {
             task?.cancel()
             task = nil
 
-        case let .showsSystemMetricsToggleSwitched(type, isOn):
-            func overwrite(isOn: Bool, monitors: inout Bool) -> Bool {
-                if isOn, !monitors {
-                    monitors = true
-                    return true
-                } else {
-                    return false
-                }
-            }
-            var configuration = userDefaultsRepository.systemMetricsConfiguration
-            var needsToggleActivation = false
-            switch type {
-            case .cpu:
-                metricsBarConfiguration.showsCPU = isOn
-            case .memory:
-                metricsBarConfiguration.showsMemory = isOn
-                needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsMemory)
-            case .storage:
-                metricsBarConfiguration.showsStorage = isOn
-                needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsStorage)
-            case .battery:
-                metricsBarConfiguration.showsBattery = isOn
-                needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsBattery)
-            case .network:
-                metricsBarConfiguration.showsNetwork = isOn
-                needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsNetwork)
-            }
-            userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
-            userDefaultsRepository.systemMetricsConfiguration = configuration
-            systemMetricsService.emitConfigurationChange()
-            if needsToggleActivation {
-                systemMetricsService.toggleSystemMetricsActivation(type: type, isOn: isOn)
-            }
 
-        case let .showsCustomMetricsToggleSwitched(id, isOn):
+        case let .cpuStylePickerSelected(style):
+            if let style {
+                metricsBarConfiguration.cpuStyle = style
+            }
+            switchSystemMetrics(type: .cpu, isOn: style != nil)
+
+        case let .memoryStylePickerSelected(style):
+            if let style {
+                metricsBarConfiguration.memoryStyle = style
+            }
+            switchSystemMetrics(type: .memory, isOn: style != nil)
+
+        case let .storageStylePickerSelected(style):
+            if let style {
+                metricsBarConfiguration.storageStyle = style
+            }
+            switchSystemMetrics(type: .storage, isOn: style != nil)
+
+        case let .batteryStylePickerSelected(style):
+            if let style {
+                metricsBarConfiguration.batteryStyle = style
+            }
+            switchSystemMetrics(type: .battery, isOn: style != nil)
+
+        case let .showNetworkToggleSwitched(isOn):
+            switchSystemMetrics(type: .network, isOn: isOn)
+
+        case let .showCustomMetricsToggleSwitched(id, isOn):
             if isOn {
                 metricsBarConfiguration.visibleCustomMetricsSourceIDs.insert(id)
             } else {
                 metricsBarConfiguration.visibleCustomMetricsSourceIDs.remove(id)
             }
-            userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
-            systemMetricsService.emitConfigurationChange()
+            saveMetricsBarConfiguration()
         }
     }
 
-    private func updateCustomMetricsConfiguration() {
-        customMetricsSources = userDefaultsRepository.customMetricsConfiguration.sources
+    private func switchSystemMetrics(type: SystemInfoType, isOn: Bool) {
+        func overwrite(isOn: Bool, monitors: inout Bool) -> Bool {
+            if isOn, !monitors {
+                monitors = true
+                return true
+            } else {
+                return false
+            }
+        }
+        var configuration = userDefaultsRepository.systemMetricsConfiguration
+        var needsToggleActivation = false
+        switch type {
+        case .cpu:
+            metricsBarConfiguration.showsCPU = isOn
+        case .memory:
+            metricsBarConfiguration.showsMemory = isOn
+            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsMemory)
+        case .storage:
+            metricsBarConfiguration.showsStorage = isOn
+            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsStorage)
+        case .battery:
+            metricsBarConfiguration.showsBattery = isOn
+            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsBattery)
+        case .network:
+            metricsBarConfiguration.showsNetwork = isOn
+            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsNetwork)
+        }
+        userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
+        userDefaultsRepository.systemMetricsConfiguration = configuration
+        systemMetricsService.emitConfigurationChange()
+        if needsToggleActivation {
+            systemMetricsService.toggleSystemMetricsActivation(type: type, isOn: isOn)
+        }
+    }
+
+    private func saveMetricsBarConfiguration() {
+        userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
+        systemMetricsService.emitConfigurationChange()
+    }
+
+    private func updateCustomMetricsConfiguration(sources: [CustomMetricsSource]) {
+        customMetricsSources = sources
         metricsBarConfiguration = userDefaultsRepository.metricsBarConfiguration
     }
 
     public enum Action: Sendable {
         case viewAppeared(String)
         case viewDisappeared
-        case showsSystemMetricsToggleSwitched(SystemInfoType, Bool)
-        case showsCustomMetricsToggleSwitched(UUID, Bool)
+        case cpuStylePickerSelected(MetricsBarUsageStyle?)
+        case memoryStylePickerSelected(MetricsBarUsageStyle?)
+        case storageStylePickerSelected(MetricsBarStorageStyle?)
+        case batteryStylePickerSelected(MetricsBarBatteryStyle?)
+        case showNetworkToggleSwitched(Bool)
+        case showCustomMetricsToggleSwitched(UUID, Bool)
     }
 }

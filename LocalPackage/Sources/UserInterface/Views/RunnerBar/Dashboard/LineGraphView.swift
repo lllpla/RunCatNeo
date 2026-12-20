@@ -24,6 +24,7 @@ struct LineGraphView: View {
     var values: [Double]
     var accent: Color
     var scale: Double = 100
+    var width: CGFloat? = 64
 
     var body: some View {
         GeometryReader { geometry in
@@ -44,7 +45,7 @@ struct LineGraphView: View {
                     )
             }
         }
-        .frame(width: 64, height: 34)
+        .frame(width: width, height: 34)
         .padding(8)
         .background(
             accent.opacity(0.08),
