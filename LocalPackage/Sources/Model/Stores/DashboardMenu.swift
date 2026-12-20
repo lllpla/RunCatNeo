@@ -87,6 +87,8 @@ public final class DashboardMenu: Composable {
             task?.cancel()
             task = nil
 
+            runnerBundleList = []
+
         case let .runnerKindPickerSelected(runner):
             guard let runner else { return }
             do {
@@ -132,6 +134,7 @@ public final class DashboardMenu: Composable {
     }
 
     private func update(runnerBundleList: [RunnerBundle]) {
+        guard !Task.isCancelled else { return }
         self.runnerBundleList = runnerBundleList
     }
 

@@ -25,7 +25,8 @@ extension UserDefaultsClient {
 
     static func storage(
         initialSources: [CustomMetricsSource] = [],
-        initialMetricsBarConfiguration: MetricsBarConfiguration? = nil
+        initialMetricsBarConfiguration: MetricsBarConfiguration? = nil,
+        showsMetricsBar: Bool = false
     ) -> Storage {
         var initial = [String: Data]()
         if !initialSources.isEmpty,
@@ -38,6 +39,7 @@ extension UserDefaultsClient {
         }
         let lock = AllocatedUnfairLock<[String: Data]>(initialState: initial)
         let client = testDependency(of: UserDefaultsClient.self) {
+            $0.bool = { $0 == .showsMetricsBar && showsMetricsBar }
             $0.data = { key in lock.withLock { $0[key] } }
             $0.set = { rawValue, key in
                 let dataValue = rawValue as? Data

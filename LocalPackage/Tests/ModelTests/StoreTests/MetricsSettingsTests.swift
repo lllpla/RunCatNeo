@@ -184,7 +184,7 @@ struct MetricsSettingsTests {
             from: try #require(storedBarConfigurationData)
         )
         #expect(!storedBarConfiguration.showsMemory)
-        #expect(activationRequests.withLock(\.self) == [.memory: false])
+        #expect(activationRequests.withLock(\.self) == [.cpu: true, .memory: false, .storage: false, .battery: false, .network: false])
         #expect(appState.withLock(\.systemMetricsConfigurationChanges.latestValue) != nil)
     }
 

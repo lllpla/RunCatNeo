@@ -29,6 +29,7 @@ public final class Dashboard: Composable {
     private let dateClient: DateClient
     private let nsWorkspaceClient: NSWorkspaceClient
     private let logService: LogService
+    private let systemMetricsService: SystemMetricsService
 
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -66,6 +67,7 @@ public final class Dashboard: Composable {
         self.dateClient = appDependencies.dateClient
         self.nsWorkspaceClient = appDependencies.nsWorkspaceClient
         self.logService = .init(appDependencies)
+        self.systemMetricsService = .init(appDependencies)
         self.appName = appName ?? appStateClient.withLock(\.name)
         self.systemInfoBundle = systemInfoBundle
         self.cpuRingBuffer = cpuRingBuffer
@@ -88,6 +90,7 @@ public final class Dashboard: Composable {
         switch action {
         case let .viewAppeared(screenName):
             logService.notice(.screenView(name: screenName))
+            if !isPreview { systemMetricsService.setDashboardVisible(true) }
             displayedDate = dateClient.now()
             if let metrics = appStateClient.withLock(\.metrics.latestValue) {
                 updateMetrics(metrics)
@@ -127,6 +130,9 @@ public final class Dashboard: Composable {
             task = nil
             topCPUProcesses = []
             topMemoryProcesses = []
+            customMetricsBundles = []
+            systemInfoBundle = .cpuZero()
+            if !isPreview { systemMetricsService.setDashboardVisible(false) }
 
         case .dashboardMenu:
             return
@@ -140,6 +146,7 @@ public final class Dashboard: Composable {
     }
 
     private func updateMetrics(_ metrics: Metrics) {
+        guard !Task.isCancelled else { return }
         systemInfoBundle = metrics.systemInfoBundle
         cpuRingBuffer = metrics.cpuRingBuffer
         memoryRingBuffer = metrics.memoryRingBuffer

@@ -36,7 +36,9 @@ struct SystemMetricsServiceTests {
     }
 
     @Test
-    func startMonitoring_activates_configured_monitors_and_starts_observer() throws {
+    func startMonitoring_activates_configured_dashboard_monitors_and_starts_observer() throws {
+        let state = AllocatedUnfairLock<AppState>(initialState: .init())
+        state.withLock { $0.isDashboardVisible = true }
         let activationRequests = AllocatedUnfairLock<[SystemInfoType: Bool]?>(initialState: nil)
         let monitorInterval = AllocatedUnfairLock<Double?>(initialState: nil)
         let configuration = SystemMetricsConfiguration(
@@ -47,6 +49,7 @@ struct SystemMetricsServiceTests {
         )
         let configurationData = try JSONEncoder().encode(configuration)
         let sut = SystemMetricsService(.testDependencies(
+            appStateClient: .testDependency(state),
             systemInfoObserverClient: testDependency(of: SystemInfoObserverClient.self) {
                 $0.toggleActivation = { requests in
                     activationRequests.withLock { $0 = requests }
@@ -72,37 +75,39 @@ struct SystemMetricsServiceTests {
     }
 
     @Test
-    func startMonitoring_activates_all_monitors_when_no_configuration_is_stored() {
-        let activationRequests = AllocatedUnfairLock<[SystemInfoType: Bool]?>(initialState: nil)
+    func dashboard_visibility_limits_background_sampling_to_cpu_and_visible_bar_metrics() throws {
+        let state = AllocatedUnfairLock<AppState>(initialState: .init())
+        let calls = AllocatedUnfairLock<[[SystemInfoType: Bool]]>(initialState: [])
+        var bar = MetricsBarConfiguration.default
+        bar.showsBattery = true
+        let barData = try JSONEncoder().encode(bar)
+        let showsBar = AllocatedUnfairLock<Bool>(initialState: false)
         let sut = SystemMetricsService(.testDependencies(
+            appStateClient: .testDependency(state),
             systemInfoObserverClient: testDependency(of: SystemInfoObserverClient.self) {
-                $0.toggleActivation = { requests in
-                    activationRequests.withLock { $0 = requests }
-                }
+                $0.toggleActivation = { request in calls.withLock { $0.append(request) } }
+            },
+            userDefaultsClient: testDependency(of: UserDefaultsClient.self) {
+                $0.bool = { $0 == .showsMetricsBar && showsBar.withLock(\.self) }
+                $0.data = { $0 == .metricsBarConfiguration ? barData : nil }
             }
         ))
         sut.startMonitoring()
-        #expect(activationRequests.withLock(\.self) == [
-            .cpu: true,
-            .memory: true,
-            .storage: true,
-            .battery: true,
-            .network: true,
+        sut.setDashboardVisible(true)
+        sut.setDashboardVisible(true)
+        showsBar.withLock { $0 = true }
+        sut.setDashboardVisible(false)
+        showsBar.withLock { $0 = false }
+        sut.refreshActivation()
+        let idle: [SystemInfoType: Bool] = [
+            .cpu: true, .memory: false, .storage: false, .battery: false, .network: false,
+        ]
+        #expect(calls.withLock(\.self) == [
+            idle,
+            [.cpu: true, .memory: true, .storage: true, .battery: true, .network: true],
+            [.cpu: true, .memory: false, .storage: false, .battery: true, .network: false],
+            idle,
         ])
-    }
-
-    @Test
-    func toggleSystemMetricsActivation_passes_single_request_to_observer() {
-        let activationRequests = AllocatedUnfairLock<[SystemInfoType: Bool]?>(initialState: nil)
-        let sut = SystemMetricsService(.testDependencies(
-            systemInfoObserverClient: testDependency(of: SystemInfoObserverClient.self) {
-                $0.toggleActivation = { requests in
-                    activationRequests.withLock { $0 = requests }
-                }
-            }
-        ))
-        sut.toggleSystemMetricsActivation(type: .network, isOn: false)
-        #expect(activationRequests.withLock(\.self) == [.network: false])
     }
 
     @Test

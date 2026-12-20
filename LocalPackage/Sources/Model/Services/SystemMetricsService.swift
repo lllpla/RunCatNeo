@@ -41,19 +41,34 @@ struct SystemMetricsService {
     }
 
     func startMonitoring() {
-        let configuration = userDefaultsRepository.systemMetricsConfiguration
-        systemInfoObserverClient.toggleActivation([
-            SystemInfoType.cpu: true,
-            SystemInfoType.memory: configuration.monitorsMemory,
-            SystemInfoType.storage: configuration.monitorsStorage,
-            SystemInfoType.battery: configuration.monitorsBattery,
-            SystemInfoType.network: configuration.monitorsNetwork,
-        ])
+        refreshActivation()
         systemInfoObserverClient.startMonitoring(Double(userDefaultsRepository.updateInterval.seconds))
     }
 
-    func toggleSystemMetricsActivation(type: SystemInfoType, isOn: Bool) {
-        systemInfoObserverClient.toggleActivation([type: isOn])
+    func setDashboardVisible(_ isVisible: Bool) {
+        let changed = appStateClient.withLock { state in
+            guard state.isDashboardVisible != isVisible else { return false }
+            state.isDashboardVisible = isVisible
+            return true
+        }
+        if changed {
+            refreshActivation()
+        }
+    }
+
+    func refreshActivation() {
+        let dashboard = appStateClient.withLock(\.isDashboardVisible)
+        let configuration = userDefaultsRepository.systemMetricsConfiguration
+        let barVisible = userDefaultsRepository.showsMetricsBar
+        let bar = userDefaultsRepository.metricsBarConfiguration
+        // CPU drives the runner and load alerts even when neither surface needs metrics.
+        systemInfoObserverClient.toggleActivation([
+            .cpu: true,
+            .memory: configuration.monitorsMemory && (dashboard || (barVisible && bar.showsMemory)),
+            .storage: configuration.monitorsStorage && (dashboard || (barVisible && bar.showsStorage)),
+            .battery: configuration.monitorsBattery && (dashboard || (barVisible && bar.showsBattery)),
+            .network: configuration.monitorsNetwork && (dashboard || (barVisible && bar.showsNetwork)),
+        ])
     }
 
     func updateMetrics(from systemInfoBundle: SystemInfoBundle) {

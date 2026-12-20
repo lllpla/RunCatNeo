@@ -107,38 +107,27 @@ public final class MetricsBarSettings: Composable {
     }
 
     private func switchSystemMetrics(type: SystemInfoType, isOn: Bool) {
-        func overwrite(isOn: Bool, monitors: inout Bool) -> Bool {
-            if isOn, !monitors {
-                monitors = true
-                return true
-            } else {
-                return false
-            }
-        }
         var configuration = userDefaultsRepository.systemMetricsConfiguration
-        var needsToggleActivation = false
         switch type {
         case .cpu:
             metricsBarConfiguration.showsCPU = isOn
         case .memory:
             metricsBarConfiguration.showsMemory = isOn
-            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsMemory)
+            if isOn { configuration.monitorsMemory = true }
         case .storage:
             metricsBarConfiguration.showsStorage = isOn
-            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsStorage)
+            if isOn { configuration.monitorsStorage = true }
         case .battery:
             metricsBarConfiguration.showsBattery = isOn
-            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsBattery)
+            if isOn { configuration.monitorsBattery = true }
         case .network:
             metricsBarConfiguration.showsNetwork = isOn
-            needsToggleActivation = overwrite(isOn: isOn, monitors: &configuration.monitorsNetwork)
+            if isOn { configuration.monitorsNetwork = true }
         }
         userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
         userDefaultsRepository.systemMetricsConfiguration = configuration
+        if type != .cpu { systemMetricsService.refreshActivation() }
         systemMetricsService.emitConfigurationChange()
-        if needsToggleActivation {
-            systemMetricsService.toggleSystemMetricsActivation(type: type, isOn: isOn)
-        }
     }
 
     private func saveMetricsBarConfiguration() {

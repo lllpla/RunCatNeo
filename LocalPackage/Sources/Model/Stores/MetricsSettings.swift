@@ -82,6 +82,7 @@ public final class MetricsSettings: Composable {
             } else {
                 showsMetricsBar = false
                 userDefaultsRepository.showsMetricsBar = false
+                systemMetricsService.refreshActivation()
             }
 
         case .changedMyMindButtonTapped:
@@ -91,6 +92,7 @@ public final class MetricsSettings: Composable {
             showingMetricsBarNotesSheet = false
             showsMetricsBar = true
             userDefaultsRepository.showsMetricsBar = true
+            systemMetricsService.refreshActivation()
 
         case let .monitorSystemMetricsToggleSwitched(type, isOn):
             func overwrite(isOn: Bool, shows: inout Bool) {
@@ -115,7 +117,7 @@ public final class MetricsSettings: Composable {
             }
             userDefaultsRepository.systemMetricsConfiguration = systemMetricsConfiguration
             userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
-            systemMetricsService.toggleSystemMetricsActivation(type: type, isOn: isOn)
+            systemMetricsService.refreshActivation()
             systemMetricsService.emitConfigurationChange()
 
         case .customMetricsSettings:

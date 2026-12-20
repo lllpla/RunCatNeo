@@ -25,6 +25,7 @@ public struct AppState: Sendable {
     public var version: String
     public var subscriptionGroupID: String
     public var hasAlreadyBootstrap: Bool
+    public var isDashboardVisible = false
     public var metrics = AsyncStreamBundle<Metrics>()
     public var systemMetricsConfigurationChanges = AsyncStreamBundle<Void>()
     public var customMetricsReconcileObserver: Task<Void, Never>?

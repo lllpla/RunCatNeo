@@ -126,7 +126,7 @@ struct MetricsBarSettingsTests {
             showsNetwork: false,
             visibleCustomMetricsSourceIDs: []
         )
-        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: initialBarConfiguration)
+        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: initialBarConfiguration, showsMetricsBar: true)
         let systemMetricsConfiguration = SystemMetricsConfiguration(
             monitorsMemory: false,
             monitorsStorage: false,
@@ -154,12 +154,12 @@ struct MetricsBarSettingsTests {
             from: try #require(storage.lock.withLock { $0[.systemMetricsConfiguration] })
         )
         #expect(storedConfiguration.monitorsBattery)
-        #expect(activationRequests.withLock(\.self) == [.battery: true])
+        #expect(activationRequests.withLock { $0?[.battery] } == true)
         #expect(appState.withLock(\.systemMetricsConfigurationChanges.latestValue) != nil)
     }
 
     @MainActor @Test
-    func send_showNetworkToggleSwitched_false_hides_network_without_toggling_activation() async throws {
+    func send_showNetworkToggleSwitched_false_refreshes_monitoring() async throws {
         let activationCount = AllocatedUnfairLock<Int>(initialState: 0)
         let initialBarConfiguration = MetricsBarConfiguration(
             showsCPU: true,
@@ -180,7 +180,7 @@ struct MetricsBarSettingsTests {
         #expect(!sut.metricsBarConfiguration.showsNetwork)
         let storedBarConfiguration = try #require(storage.currentMetricsBarConfiguration())
         #expect(!storedBarConfiguration.showsNetwork)
-        #expect(activationCount.withLock(\.self) == 0)
+        #expect(activationCount.withLock(\.self) == 1)
     }
 
     @MainActor @Test
@@ -243,7 +243,7 @@ struct MetricsBarSettingsTests {
             showsNetwork: false,
             visibleCustomMetricsSourceIDs: []
         )
-        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: initialBarConfiguration)
+        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: initialBarConfiguration, showsMetricsBar: true)
         let systemMetricsConfiguration = SystemMetricsConfiguration(
             monitorsMemory: false,
             monitorsStorage: false,
@@ -269,11 +269,11 @@ struct MetricsBarSettingsTests {
             from: try #require(storage.lock.withLock { $0[.systemMetricsConfiguration] })
         )
         #expect(storedConfiguration.monitorsMemory)
-        #expect(activationRequests.withLock(\.self) == [.memory: true])
+        #expect(activationRequests.withLock { $0?[.memory] } == true)
     }
 
     @MainActor @Test
-    func send_storageStylePickerSelected_nil_does_not_toggle_activation() async {
+    func send_storageStylePickerSelected_nil_refreshes_monitoring() async {
         let activationCount = AllocatedUnfairLock<Int>(initialState: 0)
         let initialBarConfiguration = MetricsBarConfiguration(
             showsCPU: true,
@@ -294,7 +294,7 @@ struct MetricsBarSettingsTests {
         await sut.send(.storageStylePickerSelected(nil))
         #expect(!sut.metricsBarConfiguration.showsStorage)
         #expect(sut.metricsBarConfiguration.storageStyle == .usedCapacity)
-        #expect(activationCount.withLock(\.self) == 0)
+        #expect(activationCount.withLock(\.self) == 1)
     }
 
     @MainActor @Test
