@@ -19,50 +19,160 @@
  */
 
 import DataSource
-import Model
 import SwiftUI
 import SystemInfoKit
 
 struct SystemInfoStackView: View {
     var systemInfoBundle: SystemInfoBundle
-    var cpuRingBuffer: RingBuffer
-    var memoryRingBuffer: RingBuffer
+    var trend: MetricTrend
+    var topCPUProcesses: [ProcessUsage]
+    var topMemoryProcesses: [ProcessUsage]
     var isPreview: Bool
 
+    @State private var hoveredProcessMetric: SystemInfoType?
+    @State private var isHoveringProcessList = false
+    @State private var isHoveringProcessCard = false
+    @State private var processMetricFrames = [SystemInfoType: CGRect]()
+    @State private var processMetricStackSize = CGSize.zero
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if let cpuInfo = systemInfoBundle.cpuInfo {
-                SystemInfoView(systemInfo: cpuInfo) {
-                    LineGraphView(values: (isPreview ? RingBuffer.mock : cpuRingBuffer).values)
-                }
+                card(info: cpuInfo)
             }
             if let memoryInfo = systemInfoBundle.memoryInfo {
-                Divider()
-                SystemInfoView(systemInfo: memoryInfo) {
-                    LineGraphView(values: (isPreview ? RingBuffer.mock : memoryRingBuffer).values)
-                }
+                card(info: memoryInfo)
             }
             if let storageInfo = systemInfoBundle.storageInfo {
-                Divider()
-                SystemInfoView(systemInfo: storageInfo) {
-                    BarGraphView(value: storageInfo.percentage.value)
-                }
+                card(info: storageInfo)
             }
             if let batteryInfo = systemInfoBundle.batteryInfo?.simulated(isPreview) {
-                Divider()
-                SystemInfoView(systemInfo: batteryInfo, isVisibleDetails: batteryInfo.isInstalled) {
-                    EmptyView()
-                }
+                card(info: batteryInfo)
             }
             if let networkInfo = systemInfoBundle.networkInfo?.masked(isPreview) {
-                Divider()
-                SystemInfoView(systemInfo: networkInfo) {
-                    EmptyView()
-                }
+                card(info: networkInfo)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .materialCellStyle()
+        .coordinateSpace(name: "systemInfoStack")
+        .background {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { processMetricStackSize = geometry.size }
+                    .onChange(of: geometry.size) { _, size in processMetricStackSize = size }
+            }
+        }
+        .onPreferenceChange(ProcessMetricFramesPreferenceKey.self) { processMetricFrames = $0 }
+        .onContinuousHover(perform: updateHoveredProcessMetric)
+        .popover(
+            isPresented: processPopoverBinding,
+            attachmentAnchor: processPopoverAnchor,
+            arrowEdge: .leading
+        ) {
+            if let hoveredProcessMetric {
+                Group {
+                    if hoveredProcessMetric == .network {
+                        NetworkUsagePopoverView(isPreview: isPreview)
+                    } else if hoveredProcessMetric == .storage, let storage = systemInfoBundle.storageInfo {
+                        DiskUsagePopoverView(available: String(describing: storage.available), isPreview: isPreview)
+                    } else if hoveredProcessMetric == .battery, let battery = systemInfoBundle.batteryInfo {
+                        BatteryUsagePopoverView(
+                            health: battery.maxCapacity.value > 0 ? String(describing: battery.maxCapacity) : "—",
+                            isPreview: isPreview
+                        )
+                    } else {
+                        ProcessUsagePopoverView(
+                            type: hoveredProcessMetric,
+                            processes: processes(for: hoveredProcessMetric)
+                        )
+                    }
+                }
+                .onHover(perform: setProcessListHover)
+            }
+        }
+    }
+
+    private var processPopoverBinding: Binding<Bool> {
+        Binding(
+            get: { hoveredProcessMetric != nil },
+            set: { isPresented in
+                if !isPresented && !isHoveringProcessList {
+                    hoveredProcessMetric = nil
+                }
+            }
+        )
+    }
+
+    private var processPopoverAnchor: PopoverAttachmentAnchor {
+        guard let hoveredProcessMetric,
+              let frame = processMetricFrames[hoveredProcessMetric],
+              processMetricStackSize.height > .zero else { return .rect(.bounds) }
+        let verticalPosition = min(max(frame.midY / processMetricStackSize.height, .zero), 1)
+        return .point(UnitPoint(x: .zero, y: verticalPosition))
+    }
+
+    private func card(info: any SystemInfo) -> some View {
+        SystemMetricCardView(
+            info: info,
+            trend: trend.values(for: info.type),
+            trendScale: trend.scale(for: info.type)
+        )
+        .background {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: ProcessMetricFramesPreferenceKey.self,
+                    value: [info.type: geometry.frame(in: .named("systemInfoStack"))]
+                )
+            }
+        }
+    }
+
+    private func updateHoveredProcessMetric(_ phase: HoverPhase) {
+        switch phase {
+        case let .active(location):
+            let metric = [SystemInfoType.cpu, .memory, .storage, .battery, .network].first {
+                processMetricFrames[$0]?.contains(location) == true
+            }
+            isHoveringProcessCard = metric != nil
+            if let metric {
+                hoveredProcessMetric = metric
+            } else if let hoveredProcessMetric {
+                schedulePopoverDismissal(for: hoveredProcessMetric)
+            }
+        case .ended:
+            isHoveringProcessCard = false
+            if let hoveredProcessMetric {
+                schedulePopoverDismissal(for: hoveredProcessMetric)
+            }
+        }
+    }
+
+    private func setProcessListHover(_ isHovering: Bool) {
+        isHoveringProcessList = isHovering
+        guard !isHovering, let hoveredProcessMetric else { return }
+        schedulePopoverDismissal(for: hoveredProcessMetric)
+    }
+
+    private func schedulePopoverDismissal(for type: SystemInfoType) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(180))
+            guard hoveredProcessMetric == type, !isHoveringProcessList, !isHoveringProcessCard else { return }
+            hoveredProcessMetric = nil
+        }
+    }
+
+    private func processes(for type: SystemInfoType) -> [ProcessUsage] {
+        switch type {
+        case .cpu: topCPUProcesses
+        case .memory: topMemoryProcesses
+        case .storage, .battery, .network: []
+        }
+    }
+}
+
+private struct ProcessMetricFramesPreferenceKey: PreferenceKey {
+    static let defaultValue = [SystemInfoType: CGRect]()
+
+    static func reduce(value: inout [SystemInfoType: CGRect], nextValue: () -> [SystemInfoType: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newValue in newValue })
     }
 }

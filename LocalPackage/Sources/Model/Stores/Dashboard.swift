@@ -39,6 +39,10 @@ public final class Dashboard: Composable {
     public var systemInfoBundle: SystemInfoBundle
     public var cpuRingBuffer: RingBuffer
     public var memoryRingBuffer: RingBuffer
+    public var storageRingBuffer: RingBuffer
+    public var networkRingBuffer: RingBuffer
+    public var topCPUProcesses: [ProcessUsage]
+    public var topMemoryProcesses: [ProcessUsage]
     public var customMetricsBundles: [CustomMetricsBundle]
     public var displayedDate: Date
     public var currentRunner: Runner?
@@ -52,6 +56,10 @@ public final class Dashboard: Composable {
         systemInfoBundle: SystemInfoBundle = .cpuZero(),
         cpuRingBuffer: RingBuffer = .init(),
         memoryRingBuffer: RingBuffer = .init(),
+        storageRingBuffer: RingBuffer = .init(),
+        networkRingBuffer: RingBuffer = .init(),
+        topCPUProcesses: [ProcessUsage] = [],
+        topMemoryProcesses: [ProcessUsage] = [],
         customMetricsBundles: [CustomMetricsBundle] = [],
         displayedDate: Date? = nil,
         currentRunner: Runner? = nil,
@@ -70,6 +78,10 @@ public final class Dashboard: Composable {
         self.systemInfoBundle = systemInfoBundle
         self.cpuRingBuffer = cpuRingBuffer
         self.memoryRingBuffer = memoryRingBuffer
+        self.storageRingBuffer = storageRingBuffer
+        self.networkRingBuffer = networkRingBuffer
+        self.topCPUProcesses = topCPUProcesses
+        self.topMemoryProcesses = topMemoryProcesses
         self.customMetricsBundles = customMetricsBundles
         self.displayedDate = displayedDate ?? dateClient.now()
         self.currentRunner = currentRunner
@@ -91,8 +103,26 @@ public final class Dashboard: Composable {
             }
             runnerBundleList = appStateClient.withLock(\.runnerBundleLists.latestValue) ?? []
             task?.cancel()
-            task = Task.immediate { [weak self, appStateClient] in
+            let sampler = isPreview ? nil : ProcessUsageSampler()
+            task = Task.immediate { [weak self, appStateClient, nsWorkspaceClient] in
                 await withTaskGroup { group in
+                    if let sampler {
+                        group.addTask { [weak self] in
+                            while !Task.isCancelled {
+                                let result = sampler.sample()
+                                await self?.updateProcesses(result)
+                                do {
+                                    try await Task.sleep(for: .seconds(2), clock: .suspending)
+                                } catch { return }
+                            }
+                        }
+                        group.addTask {
+                            let notifications = nsWorkspaceClient.publisher(NSWorkspace.willSleepNotification)
+                            for await _ in notifications.values {
+                                sampler.reset()
+                            }
+                        }
+                    }
                     group.addImmediateTask {
                         let stream = appStateClient.withLock(\.metrics.stream)
                         for await value in stream {
@@ -117,6 +147,8 @@ public final class Dashboard: Composable {
         case .viewDisappeared:
             task?.cancel()
             task = nil
+            topCPUProcesses = []
+            topMemoryProcesses = []
 
         case let .runnerKindPickerSelected(runner):
             guard let runner else { return }
@@ -158,10 +190,18 @@ public final class Dashboard: Composable {
         }
     }
 
+    private func updateProcesses(_ result: (cpu: [ProcessUsage], memory: [ProcessUsage])) {
+        guard !Task.isCancelled else { return }
+        topCPUProcesses = result.cpu
+        topMemoryProcesses = result.memory
+    }
+
     private func updateMetrics(_ metrics: Metrics) {
         systemInfoBundle = metrics.systemInfoBundle
         cpuRingBuffer = metrics.cpuRingBuffer
         memoryRingBuffer = metrics.memoryRingBuffer
+        storageRingBuffer = metrics.storageRingBuffer
+        networkRingBuffer = metrics.networkRingBuffer
         customMetricsBundles = metrics.customMetricsBundles
     }
 

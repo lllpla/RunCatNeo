@@ -249,4 +249,30 @@ struct DashboardTests {
         await sut.send(.debugWakeUpButtonTapped)
         #expect(postedNames.withLock(\.self) == [NSWorkspace.didWakeNotification])
     }
+
+    @MainActor @Test
+    func dashboardClearsProcessRankingsWhenClosed() async {
+        let process = ProcessUsage(pid: 1, name: "A", cpuPercentage: 5, memoryBytes: 20)
+        let sut = Dashboard(.testDependencies(), topCPUProcesses: [process], topMemoryProcesses: [process], isPreview: true)
+        await sut.send(.viewAppeared("DashboardTests"))
+        #expect(sut.topCPUProcesses == [process])
+        await sut.send(.viewDisappeared)
+        #expect(sut.topCPUProcesses.isEmpty)
+        #expect(sut.topMemoryProcesses.isEmpty)
+    }
+
+    @MainActor @Test
+    func processSamplingStartsOnAppearanceAndResetsOnReopen() async {
+        let sut = Dashboard(.testDependencies(), isPreview: false)
+        #expect(sut.topMemoryProcesses.isEmpty)
+        for _ in 0..<2 {
+            await sut.send(.viewAppeared("DashboardTests"))
+            await waitUntil { !sut.topMemoryProcesses.isEmpty }
+            #expect(!sut.topMemoryProcesses.isEmpty)
+            #expect(sut.topMemoryProcesses.count <= 5)
+            #expect(sut.topCPUProcesses.isEmpty)
+            await sut.send(.viewDisappeared)
+            #expect(sut.topMemoryProcesses.isEmpty)
+        }
+    }
 }

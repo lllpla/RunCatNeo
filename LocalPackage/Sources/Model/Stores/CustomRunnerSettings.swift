@@ -231,6 +231,24 @@ public final class CustomRunnerSettings: Composable {
         }
     }
 
+    public func importGalleryRunner(_ entry: GalleryRunner, frames: [FrameImage]) throws {
+        guard let first = frames.first else {
+            throw RCNError.customRunner(.invalidFrameImage)
+        }
+        guard runnerService.validate(customRunnerName: entry.displayName) else {
+            throw RCNError.customRunner(.nameAlreadyExists)
+        }
+        let runner = Runner(
+            id: uuidClient.create().uuidString,
+            name: entry.displayName,
+            isTemplate: entry.isTemplate,
+            frameOrder: .custom(Array(frames.indices))
+        )
+        let frame = try runnerService.convertToCustomFrame(from: first)
+        try runnerService.add(customRunner: runner, with: frames)
+        customRunnerBundleList.append(.init(runner: runner, frame: frame))
+    }
+
     private func advanceFrameImage() {
         if frameImages.isEmpty {
             previewingFrameImage = nil

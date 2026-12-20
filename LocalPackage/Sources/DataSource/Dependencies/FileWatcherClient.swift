@@ -28,29 +28,12 @@ public struct FileWatcherClient: DependencyClient {
     public static let liveValue = Self(
         watch: { url in
             AsyncStream<Date>(bufferingPolicy: .bufferingNewest(1)) { continuation in
-                let descriptor = open(url.path, O_EVTONLY)
-                guard descriptor >= 0 else {
-                    continuation.finish()
-                    return
-                }
-                let source = DispatchSource.makeFileSystemObjectSource(
-                    fileDescriptor: descriptor,
-                    eventMask: [.write, .rename, .delete, .extend],
-                    queue: DispatchQueue.global(qos: .utility)
-                )
-                source.setEventHandler {
-                    let data = source.data
+                let coordinator = FilePresenterCoordinator()
+                let token = coordinator.start(for: url) { _ in
                     continuation.yield(Date())
-                    if data.contains(.rename) || data.contains(.delete) {
-                        continuation.finish()
-                    }
                 }
-                source.setCancelHandler {
-                    close(descriptor)
-                }
-                source.resume()
                 continuation.onTermination = { _ in
-                    source.cancel()
+                    token.stop()
                 }
             }
         }

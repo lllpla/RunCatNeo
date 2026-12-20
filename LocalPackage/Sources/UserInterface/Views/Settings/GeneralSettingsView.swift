@@ -28,6 +28,11 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section {
+                DashboardThemeSettingsView()
+            } header: {
+                Text("appearance", bundle: .module)
+            }
+            Section {
                 Toggle(isOn: Binding<Bool>(
                     get: { store.launchesAtLogin },
                     asyncSet: { await store.send(.launchAtLoginToggleSwitched($0)) }

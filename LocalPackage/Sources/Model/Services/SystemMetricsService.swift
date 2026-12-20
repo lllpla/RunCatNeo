@@ -65,6 +65,12 @@ struct SystemMetricsService {
             if let value = systemInfoBundle.memoryInfo?.percentage.value {
                 metrics.memoryRingBuffer.append(value)
             }
+            if let value = systemInfoBundle.storageInfo?.percentage.value {
+                metrics.storageRingBuffer.append(value)
+            }
+            if let networkInfo = systemInfoBundle.networkInfo {
+                metrics.networkRingBuffer.append(networkInfo.upload.byteCount + networkInfo.download.byteCount)
+            }
         }
     }
 

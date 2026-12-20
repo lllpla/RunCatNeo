@@ -18,21 +18,24 @@
  limitations under the License.
  */
 
-import AppKit
 import SwiftUI
 
 struct BarGraphView: View {
     var value: Double
+    var accent: Color
+    var height: CGFloat = 6
 
     var body: some View {
-        Rectangle()
-            .frame(width: 120, height: 8)
-            .foregroundStyle(Color.clear)
-            .border(Color(nsColor: .controlAccentColor), width: 0.5)
-            .overlay(alignment: .leading) {
-                Rectangle()
-                    .frame(width: 120 * min(100, value) / 100, height: 8)
-                    .foregroundStyle(Color(nsColor: .controlAccentColor))
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(accent.opacity(0.18))
+                Capsule()
+                    .fill(accent)
+                    .frame(width: geometry.size.width * min(1, max(0, value) / 100))
             }
+            .animation(.easeOut(duration: 0.25), value: value)
+        }
+        .frame(height: height)
     }
 }

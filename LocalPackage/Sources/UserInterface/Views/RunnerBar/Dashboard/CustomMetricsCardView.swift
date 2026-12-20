@@ -21,15 +21,30 @@
 import DataSource
 import SwiftUI
 
+// Custom metrics cards share the dashboard with the system metric cards, so they are filled with
+// their own accent tint instead of the glass material to keep the two groups visually distinct.
 struct CustomMetricsCardView: View {
+    @Environment(\.dashboardTheme) private var theme
     var snapshot: CustomMetricsSnapshot
     var isFailed: Bool
     var displayedDate: Date
+    var accent: MetricAccent
+    var minimumHeight: CGFloat
+    var onSizeChange: (CGSize) -> Void
 
-    init(customMetricsBundle: CustomMetricsBundle, displayedDate: Date) {
+    init(
+        customMetricsBundle: CustomMetricsBundle,
+        displayedDate: Date,
+        accent: MetricAccent,
+        minimumHeight: CGFloat,
+        onSizeChange: @escaping (CGSize) -> Void = { _ in }
+    ) {
         self.snapshot = customMetricsBundle.snapshot
         self.isFailed = customMetricsBundle.isFailed
         self.displayedDate = displayedDate
+        self.accent = accent
+        self.minimumHeight = minimumHeight
+        self.onSizeChange = onSizeChange
     }
 
     private var lastUpdatedDetail: String {
@@ -41,39 +56,112 @@ struct CustomMetricsCardView: View {
         }
     }
 
+    private var featuredMetric: CustomMetric? {
+        snapshot.metrics.count == 1 ? snapshot.metrics.first : nil
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Image(systemName: snapshot.displaySymbol)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 24, height: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: snapshot.title)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Group {
-                    ForEach(snapshot.metrics.enumerated(), id: \.offset) { _, metric in
-                        Text(verbatim: "\(metric.title): \(metric.formattedValue)")
-                            .font(.system(.caption, design: .monospaced))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                        if let normalizedValue = metric.normalizedValue {
-                            BarGraphView(value: max(0, min(1, normalizedValue)) * 100)
-                        }
-                    }
-                    Text("lastUpdated:\(lastUpdatedDetail)", bundle: .module)
-                        .font(.caption)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .foregroundStyle(isFailed ? Color.red : Color.secondary)
-                }
-                .padding(.leading, 12)
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if let featuredMetric {
+                featuredValue(featuredMetric)
+            } else {
+                metricRows
             }
         }
-        .fixedSize()
-        .padding(.leading, 8)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .topLeading)
+        .background {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { onSizeChange(geometry.size) }
+                    .onChange(of: geometry.size) { _, newSize in
+                        onSizeChange(newSize)
+                    }
+            }
+        }
+        .dashboardCardSurface()
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(accent.tint)
+                Image(systemName: snapshot.displaySymbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(accent.color)
+            }
+            .frame(width: 40, height: 40)
+            Text(verbatim: snapshot.title)
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder private var metricRows: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(snapshot.metrics.enumerated(), id: \.offset) { _, metric in
+                VStack(alignment: .leading, spacing: 3) {
+                    // A value may carry a second, tab-separated column for a reset time.
+                    let columns = metric.formattedValue.components(separatedBy: "\t")
+                    HStack(spacing: 6) {
+                        Text(verbatim: metric.title)
+                            .frame(minWidth: 40, alignment: .leading)
+                        Text(verbatim: columns[0])
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                        Spacer(minLength: 3)
+                        if columns.count > 1 {
+                            Text(verbatim: columns[1])
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    if let normalizedValue = metric.normalizedValue {
+                        BarGraphView(
+                            value: max(0, min(1, normalizedValue)) * 100,
+                            accent: accent.color,
+                            height: 5
+                        )
+                    }
+                }
+            }
+            lastUpdatedLabel
+        }
+    }
+
+    private func featuredValue(_ metric: CustomMetric) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: metric.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+            Text(verbatim: metric.formattedValue)
+                .font(.system(size: 26, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Rectangle()
+                .fill(theme.border.opacity(0.7))
+                .frame(height: 1)
+            lastUpdatedLabel
+        }
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .materialCellStyle()
+        .background(theme.accent(for: .cpu).tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var lastUpdatedLabel: some View {
+        Text("lastUpdated:\(lastUpdatedDetail)", bundle: .module)
+            .font(.system(size: 10, weight: .medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .foregroundStyle(isFailed ? Color.red : Color.secondary)
     }
 }

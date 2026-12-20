@@ -23,6 +23,7 @@ import SwiftUI
 
 struct CustomRunnerSettingsSectionView: View {
     @State var store: CustomRunnerSettings
+    @State private var showingRunnerGallery = false
 
     var body: some View {
         Section {
@@ -42,6 +43,18 @@ struct CustomRunnerSettingsSectionView: View {
                 }
             }
             HStack {
+                Button {
+                    showingRunnerGallery = true
+                } label: {
+                    Label {
+                        Text("browseRunnerGallery", bundle: .module)
+                    } icon: {
+                        Image(systemName: "square.grid.2x2")
+                    }
+                }
+                .sheet(isPresented: $showingRunnerGallery) {
+                    RunnerGalleryView(customRunnerSettings: store)
+                }
                 Spacer()
                 Button {
                     Task {

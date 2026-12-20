@@ -23,6 +23,7 @@ import Model
 import SwiftUI
 
 struct MenuView: View {
+    @Environment(\.dashboardTheme) private var theme
     @Environment(\.openWindow) private var openWindow
     var store: Dashboard
 
@@ -162,11 +163,19 @@ struct MenuView: View {
             Label {
                 Text("menu", bundle: .module)
             } icon: {
-                Image(systemName: "list.bullet")
+                Image(systemName: "ellipsis")
+                    .rotationEffect(.degrees(90))
             }
             .labelStyle(.iconOnly)
+            .frame(width: 34, height: 34)
+            .background(theme.card, in: Circle())
+            .overlay {
+                Circle().stroke(theme.border, lineWidth: 0.8)
+            }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .foregroundStyle(theme.ink.opacity(0.92))
+        .help(Text("menu", bundle: .module))
     }
 }

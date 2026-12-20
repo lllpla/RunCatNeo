@@ -133,6 +133,9 @@
 				"zh-Hans",
 				"zh-Hant",
 			);
+			packageReferences = (
+				1C9FF54D2F17FBD000362D49 /* XCLocalSwiftPackageReference "LocalPackage" */,
+			);
 			mainGroup = 1C9FF5282F17E9A800362D48;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 90;
@@ -413,9 +416,18 @@
 /* Begin XCSwiftPackageProductDependency section */
 		1C9FF54B2F17FBEE00362D48 /* UserInterface */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 1C9FF54D2F17FBD000362D49 /* XCLocalSwiftPackageReference "LocalPackage" */;
 			productName = UserInterface;
 		};
 /* End XCSwiftPackageProductDependency section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		1C9FF54D2F17FBD000362D49 /* XCLocalSwiftPackageReference "LocalPackage" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = LocalPackage;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 	};
 	rootObject = 1C9FF5292F17E9A800362D48 /* Project object */;
 }

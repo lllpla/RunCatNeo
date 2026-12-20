@@ -24,17 +24,23 @@ public struct Metrics: Sendable {
     public var systemInfoBundle: SystemInfoBundle
     public var cpuRingBuffer: RingBuffer
     public var memoryRingBuffer: RingBuffer
+    public var storageRingBuffer: RingBuffer
+    public var networkRingBuffer: RingBuffer
     public var customMetricsBundles: [CustomMetricsBundle]
 
     public init(
         systemInfoBundle: SystemInfoBundle = .cpuZero(),
         cpuRingBuffer: RingBuffer = .init(),
         memoryRingBuffer: RingBuffer = .init(),
+        storageRingBuffer: RingBuffer = .init(),
+        networkRingBuffer: RingBuffer = .init(),
         customMetricsBundles: [CustomMetricsBundle] = []
     ) {
         self.systemInfoBundle = systemInfoBundle
         self.cpuRingBuffer = cpuRingBuffer
         self.memoryRingBuffer = memoryRingBuffer
+        self.storageRingBuffer = storageRingBuffer
+        self.networkRingBuffer = networkRingBuffer
         self.customMetricsBundles = customMetricsBundles
     }
 }
