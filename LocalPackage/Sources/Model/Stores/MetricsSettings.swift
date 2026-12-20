@@ -19,6 +19,7 @@
  */
 
 import DataSource
+import Foundation
 import Observation
 import SystemInfoKit
 
@@ -33,6 +34,7 @@ public final class MetricsSettings: Composable {
 
     public var showsMetricsBar: Bool
     public var showingMetricsBarNotesSheet: Bool
+    public var metricsBarConfiguration: MetricsBarConfiguration
     public var systemMetricsConfiguration: SystemMetricsConfiguration
     public let customMetricsSettings: CustomMetricsSettings
     public let action: (Action) async -> Void
@@ -51,6 +53,7 @@ public final class MetricsSettings: Composable {
         self.systemMetricsService = .init(appDependencies)
         self.showsMetricsBar = showsMetricsBar ?? userDefaultsRepository.showsMetricsBar
         self.showingMetricsBarNotesSheet = showingMetricsBarNotesSheet
+        self.metricsBarConfiguration = userDefaultsRepository.metricsBarConfiguration
         self.systemMetricsConfiguration = systemMetricsConfiguration ?? userDefaultsRepository.systemMetricsConfiguration
         weak var weakSelf: MetricsSettings? = nil
         self.customMetricsSettings = customMetricsSettings ??
@@ -80,9 +83,7 @@ public final class MetricsSettings: Composable {
             if isOn {
                 showingMetricsBarNotesSheet = true
             } else {
-                showsMetricsBar = false
-                userDefaultsRepository.showsMetricsBar = false
-                systemMetricsService.refreshActivation()
+                setBarVisible(false)
             }
 
         case .changedMyMindButtonTapped:
@@ -90,42 +91,84 @@ public final class MetricsSettings: Composable {
 
         case .showButtonTapped:
             showingMetricsBarNotesSheet = false
-            showsMetricsBar = true
-            userDefaultsRepository.showsMetricsBar = true
-            systemMetricsService.refreshActivation()
+            setBarVisible(true)
 
         case let .monitorSystemMetricsToggleSwitched(type, isOn):
-            func overwrite(isOn: Bool, shows: inout Bool) {
-                shows = shows && isOn
-            }
-            var metricsBarConfiguration = userDefaultsRepository.metricsBarConfiguration
+            var configuration = userDefaultsRepository.systemMetricsConfiguration
             switch type {
-            case .cpu:
-                return
-            case .memory:
-                systemMetricsConfiguration.monitorsMemory = isOn
-                overwrite(isOn: isOn, shows: &metricsBarConfiguration.showsMemory)
-            case .storage:
-                systemMetricsConfiguration.monitorsStorage = isOn
-                overwrite(isOn: isOn, shows: &metricsBarConfiguration.showsStorage)
-            case .battery:
-                systemMetricsConfiguration.monitorsBattery = isOn
-                overwrite(isOn: isOn, shows: &metricsBarConfiguration.showsBattery)
-            case .network:
-                systemMetricsConfiguration.monitorsNetwork = isOn
-                overwrite(isOn: isOn, shows: &metricsBarConfiguration.showsNetwork)
+            case .cpu: configuration.showsCPU = isOn
+            case .memory: configuration.monitorsMemory = isOn
+            case .storage: configuration.monitorsStorage = isOn
+            case .battery: configuration.monitorsBattery = isOn
+            case .network: configuration.monitorsNetwork = isOn
             }
-            userDefaultsRepository.systemMetricsConfiguration = systemMetricsConfiguration
-            userDefaultsRepository.metricsBarConfiguration = metricsBarConfiguration
+            systemMetricsConfiguration = configuration
+            userDefaultsRepository.systemMetricsConfiguration = configuration
             systemMetricsService.refreshActivation()
             systemMetricsService.emitConfigurationChange()
+
+        case let .cpuMenuBarStyleSelected(style):
+            updateBar { $0.showsCPU = style != nil; if let style { $0.cpuStyle = style } }
+
+        case let .memoryMenuBarStyleSelected(style):
+            updateBar { $0.showsMemory = style != nil; if let style { $0.memoryStyle = style } }
+
+        case let .storageMenuBarStyleSelected(style):
+            updateBar { $0.showsStorage = style != nil; if let style { $0.storageStyle = style } }
+
+        case let .batteryMenuBarStyleSelected(style):
+            updateBar { $0.showsBattery = style != nil; if let style { $0.batteryStyle = style } }
+
+        case let .networkMenuBarVisibilityChanged(isOn):
+            updateBar { $0.showsNetwork = isOn }
+
+        case let .customMenuBarVisibilityChanged(id, isOn):
+            updateBar {
+                if isOn {
+                    $0.visibleCustomMetricsSourceIDs.insert(id)
+                } else {
+                    $0.visibleCustomMetricsSourceIDs.remove(id)
+                }
+            }
+
+        case .runnerOnlyPresetSelected:
+            setBarVisible(false)
+
+        case .cpuAndMemoryPresetSelected:
+            showsMetricsBar = true
+            userDefaultsRepository.showsMetricsBar = true
+            updateBar {
+                $0.showsCPU = true
+                $0.showsMemory = true
+                $0.showsStorage = false
+                $0.showsBattery = false
+                $0.showsNetwork = false
+            }
 
         case .customMetricsSettings:
             return
         }
     }
 
+    private func setBarVisible(_ isVisible: Bool) {
+        showsMetricsBar = isVisible
+        userDefaultsRepository.showsMetricsBar = isVisible
+        systemMetricsService.refreshActivation()
+        systemMetricsService.emitConfigurationChange()
+    }
+
+    private func updateBar(_ update: (inout MetricsBarConfiguration) -> Void) {
+        var configuration = userDefaultsRepository.metricsBarConfiguration
+        update(&configuration)
+        metricsBarConfiguration = configuration
+        userDefaultsRepository.metricsBarConfiguration = configuration
+        systemMetricsService.refreshActivation()
+        systemMetricsService.emitConfigurationChange()
+    }
+
     private func refreshSystemMetricsConfiguration() {
+        showsMetricsBar = userDefaultsRepository.showsMetricsBar
+        metricsBarConfiguration = userDefaultsRepository.metricsBarConfiguration
         systemMetricsConfiguration = userDefaultsRepository.systemMetricsConfiguration
     }
 
@@ -136,6 +179,14 @@ public final class MetricsSettings: Composable {
         case changedMyMindButtonTapped
         case showButtonTapped
         case monitorSystemMetricsToggleSwitched(SystemInfoType, Bool)
+        case cpuMenuBarStyleSelected(MetricsBarUsageStyle?)
+        case memoryMenuBarStyleSelected(MetricsBarUsageStyle?)
+        case storageMenuBarStyleSelected(MetricsBarStorageStyle?)
+        case batteryMenuBarStyleSelected(MetricsBarBatteryStyle?)
+        case networkMenuBarVisibilityChanged(Bool)
+        case customMenuBarVisibilityChanged(UUID, Bool)
+        case runnerOnlyPresetSelected
+        case cpuAndMemoryPresetSelected
         case customMetricsSettings(CustomMetricsSettings.Action)
     }
 }

@@ -31,72 +31,13 @@ struct MetricsBarView: View {
     // the only reliable signal for the store to stop observing metrics.
     var isInserted: Bool
 
-    private var usageIndicators: [(icon: String, indicator: UsageIndicator)] {
-        var usageIndicators = [(icon: String, indicator: UsageIndicator)]()
-        let configuration = store.metricsBarConfiguration
-        if configuration.showsCPU, let cpuInfo = store.systemInfoBundle.cpuInfo {
-            usageIndicators.append((cpuInfo.icon, UsageIndicator(percentage: cpuInfo.percentage, style: configuration.cpuStyle)))
-        }
-        if configuration.showsMemory, let memoryInfo = store.systemInfoBundle.memoryInfo {
-            usageIndicators.append((memoryInfo.icon, UsageIndicator(percentage: memoryInfo.percentage, style: configuration.memoryStyle)))
-        }
-        if configuration.showsStorage, let storageInfo = store.systemInfoBundle.storageInfo {
-            usageIndicators.append((storageInfo.icon, UsageIndicator(storageInfo: storageInfo, style: configuration.storageStyle)))
-        }
-        return usageIndicators
-    }
-
-    private var size: CGSize {
-        var widthArray = [CGFloat]()
-        let iconWidth = IndicatorKind.categoryIcon.size.width
-        for usageIndicator in usageIndicators {
-            widthArray.append(iconWidth + usageIndicator.indicator.size.width)
-        }
-        if store.metricsBarConfiguration.showsBattery,
-           let batteryInfo = store.systemInfoBundle.batteryInfo?.simulated(store.isPreview) {
-            if batteryInfo.isInstalled, store.metricsBarConfiguration.batteryStyle == .percentage {
-                widthArray.append(iconWidth + IndicatorKind.usageFullLabel.size.width)
-            } else {
-                widthArray.append(iconWidth)
-            }
-        }
-        if store.metricsBarConfiguration.showsNetwork, store.systemInfoBundle.networkInfo != nil {
-            widthArray.append(iconWidth + IndicatorKind.usageHalfLabel.size.width)
-        }
-        for bundle in store.customMetricsBundles where store.metricsBarConfiguration.showsCustomMetrics(of: bundle.id) {
-            widthArray.append(iconWidth + IndicatorKind.customValueLabelSize(for: bundle.metricsBarLabel).width)
-        }
-        let width = if widthArray.isEmpty {
-            IndicatorKind.sleepingCat.size.width
-        } else {
-            widthArray.joined(separator: IndicatorKind.spacer.size.width)
-        }
-        return CGSize(width: width, height: 18)
-    }
-
     var body: some View {
-        Image(size: size) { context in
-            if store.metricsBarConfiguration.isEmpty {
-                context.drawBlackImage(origin: .zero, size: IndicatorKind.sleepingCat.size) {
-                    Image(.sleepingCat)
-                }
-            } else {
-                var point = CGPoint(x: 0, y: 1)
-                for usageIndicator in usageIndicators {
-                    drawUsage(context: &context, point: &point, icon: usageIndicator.icon, indicator: usageIndicator.indicator)
-                }
-                if store.metricsBarConfiguration.showsBattery, let batteryInfo = store.systemInfoBundle.batteryInfo?.simulated(store.isPreview) {
-                    drawSystemInfo(context: &context, point: &point, systemInfo: batteryInfo)
-                }
-                if store.metricsBarConfiguration.showsNetwork, let networkInfo = store.systemInfoBundle.networkInfo {
-                    drawSystemInfo(context: &context, point: &point, systemInfo: networkInfo)
-                }
-                for bundle in store.customMetricsBundles where store.metricsBarConfiguration.showsCustomMetrics(of: bundle.id) {
-                    drawCustomMetrics(context: &context, point: &point, bundle: bundle)
-                }
-            }
-        }
-        .renderingMode(.template)
+        MetricsBarLabel(
+            configuration: store.metricsBarConfiguration,
+            systemInfoBundle: store.systemInfoBundle,
+            customMetricsBundles: store.customMetricsBundles,
+            isPreview: store.isPreview
+        )
         .task {
             await store.send(.viewAppeared(String(describing: Self.self)))
         }
@@ -110,6 +51,80 @@ struct MetricsBarView: View {
                 await store.send(.viewDisappeared)
             }
         }
+    }
+}
+
+struct MetricsBarLabel: View {
+    var configuration: MetricsBarConfiguration
+    var systemInfoBundle: SystemInfoBundle
+    var customMetricsBundles: [CustomMetricsBundle]
+    var isPreview: Bool
+
+    private var usageIndicators: [(icon: String, indicator: UsageIndicator)] {
+        var usageIndicators = [(icon: String, indicator: UsageIndicator)]()
+        if configuration.showsCPU, let cpuInfo = systemInfoBundle.cpuInfo {
+            usageIndicators.append((cpuInfo.icon, UsageIndicator(percentage: cpuInfo.percentage, style: configuration.cpuStyle)))
+        }
+        if configuration.showsMemory, let memoryInfo = systemInfoBundle.memoryInfo {
+            usageIndicators.append((memoryInfo.icon, UsageIndicator(percentage: memoryInfo.percentage, style: configuration.memoryStyle)))
+        }
+        if configuration.showsStorage, let storageInfo = systemInfoBundle.storageInfo {
+            usageIndicators.append((storageInfo.icon, UsageIndicator(storageInfo: storageInfo, style: configuration.storageStyle)))
+        }
+        return usageIndicators
+    }
+
+    private var size: CGSize {
+        var widthArray = [CGFloat]()
+        let iconWidth = IndicatorKind.categoryIcon.size.width
+        for usageIndicator in usageIndicators {
+            widthArray.append(iconWidth + usageIndicator.indicator.size.width)
+        }
+        if configuration.showsBattery,
+           let batteryInfo = systemInfoBundle.batteryInfo?.simulated(isPreview) {
+            if batteryInfo.isInstalled, configuration.batteryStyle == .percentage {
+                widthArray.append(iconWidth + IndicatorKind.usageFullLabel.size.width)
+            } else {
+                widthArray.append(iconWidth)
+            }
+        }
+        if configuration.showsNetwork, systemInfoBundle.networkInfo != nil {
+            widthArray.append(iconWidth + IndicatorKind.usageHalfLabel.size.width)
+        }
+        for bundle in customMetricsBundles where configuration.showsCustomMetrics(of: bundle.id) {
+            widthArray.append(iconWidth + IndicatorKind.customValueLabelSize(for: bundle.metricsBarLabel).width)
+        }
+        let width = if widthArray.isEmpty {
+            IndicatorKind.sleepingCat.size.width
+        } else {
+            widthArray.joined(separator: IndicatorKind.spacer.size.width)
+        }
+        return CGSize(width: width, height: 18)
+    }
+
+    var body: some View {
+        Image(size: size) { context in
+            if configuration.isEmpty {
+                context.drawBlackImage(origin: .zero, size: IndicatorKind.sleepingCat.size) {
+                    Image(.sleepingCat)
+                }
+            } else {
+                var point = CGPoint(x: 0, y: 1)
+                for usageIndicator in usageIndicators {
+                    drawUsage(context: &context, point: &point, icon: usageIndicator.icon, indicator: usageIndicator.indicator)
+                }
+                if configuration.showsBattery, let batteryInfo = systemInfoBundle.batteryInfo?.simulated(isPreview) {
+                    drawSystemInfo(context: &context, point: &point, systemInfo: batteryInfo)
+                }
+                if configuration.showsNetwork, let networkInfo = systemInfoBundle.networkInfo {
+                    drawSystemInfo(context: &context, point: &point, systemInfo: networkInfo)
+                }
+                for bundle in customMetricsBundles where configuration.showsCustomMetrics(of: bundle.id) {
+                    drawCustomMetrics(context: &context, point: &point, bundle: bundle)
+                }
+            }
+        }
+        .renderingMode(.template)
     }
 
     private func drawUsage(
@@ -151,7 +166,7 @@ struct MetricsBarView: View {
 
         switch systemInfo {
         case let batteryInfo as BatteryInfo:
-            if batteryInfo.isInstalled, store.metricsBarConfiguration.batteryStyle == .percentage {
+            if batteryInfo.isInstalled, configuration.batteryStyle == .percentage {
                 context.drawBlackText(origin: point, size: IndicatorKind.usageFullLabel.size) {
                     Text(verbatim: batteryInfo.percentage.menuBarDescription)
                 }

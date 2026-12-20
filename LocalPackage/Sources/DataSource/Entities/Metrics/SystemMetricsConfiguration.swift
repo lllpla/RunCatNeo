@@ -19,10 +19,25 @@
  */
 
 public struct SystemMetricsConfiguration: Codable, Sendable, Equatable {
+    // Optional for backwards compatibility with settings saved before CPU could be hidden.
+    private var hidesCPU: Bool?
+
+    public var showsCPU: Bool {
+        get { hidesCPU != true }
+        set { hidesCPU = !newValue }
+    }
+
     public var monitorsMemory: Bool
     public var monitorsStorage: Bool
     public var monitorsBattery: Bool
     public var monitorsNetwork: Bool
+
+    public init(monitorsMemory: Bool, monitorsStorage: Bool, monitorsBattery: Bool, monitorsNetwork: Bool) {
+        self.monitorsMemory = monitorsMemory
+        self.monitorsStorage = monitorsStorage
+        self.monitorsBattery = monitorsBattery
+        self.monitorsNetwork = monitorsNetwork
+    }
 
     static let `default` = Self(
         monitorsMemory: true,

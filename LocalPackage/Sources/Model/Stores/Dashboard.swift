@@ -30,6 +30,7 @@ public final class Dashboard: Composable {
     private let nsWorkspaceClient: NSWorkspaceClient
     private let logService: LogService
     private let systemMetricsService: SystemMetricsService
+    private let userDefaultsRepository: UserDefaultsRepository
 
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -68,6 +69,7 @@ public final class Dashboard: Composable {
         self.nsWorkspaceClient = appDependencies.nsWorkspaceClient
         self.logService = .init(appDependencies)
         self.systemMetricsService = .init(appDependencies)
+        self.userDefaultsRepository = .init(appDependencies.userDefaultsClient)
         self.appName = appName ?? appStateClient.withLock(\.name)
         self.systemInfoBundle = systemInfoBundle
         self.cpuRingBuffer = cpuRingBuffer
@@ -147,7 +149,14 @@ public final class Dashboard: Composable {
 
     private func updateMetrics(_ metrics: Metrics) {
         guard !Task.isCancelled else { return }
-        systemInfoBundle = metrics.systemInfoBundle
+        var visibleInfo = metrics.systemInfoBundle
+        let configuration = userDefaultsRepository.systemMetricsConfiguration
+        if !configuration.showsCPU { visibleInfo.cpuInfo = nil }
+        if !configuration.monitorsMemory { visibleInfo.memoryInfo = nil }
+        if !configuration.monitorsStorage { visibleInfo.storageInfo = nil }
+        if !configuration.monitorsBattery { visibleInfo.batteryInfo = nil }
+        if !configuration.monitorsNetwork { visibleInfo.networkInfo = nil }
+        systemInfoBundle = visibleInfo
         cpuRingBuffer = metrics.cpuRingBuffer
         memoryRingBuffer = metrics.memoryRingBuffer
         storageRingBuffer = metrics.storageRingBuffer

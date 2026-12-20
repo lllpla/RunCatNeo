@@ -31,7 +31,8 @@ public struct MetricsBarScene: Scene {
 
     public var body: some Scene {
         MenuBarExtra(isInserted: $isInserted) {
-            MetricsBarSettingsView(store: .init(appDependencies))
+            MetricsSettingsView(store: .init(appDependencies))
+                .frame(height: 500)
         } label: {
             MetricsBarView(store: .init(appDependencies), isInserted: isInserted)
         }

@@ -183,22 +183,70 @@ struct MetricsSettingsTests {
             MetricsBarConfiguration.self,
             from: try #require(storedBarConfigurationData)
         )
-        #expect(!storedBarConfiguration.showsMemory)
+        #expect(storedBarConfiguration.showsMemory)
         #expect(activationRequests.withLock(\.self) == [.cpu: true, .memory: false, .storage: false, .battery: false, .network: false])
         #expect(appState.withLock(\.systemMetricsConfigurationChanges.latestValue) != nil)
     }
 
     @MainActor @Test
-    func send_monitorSystemMetricsToggleSwitched_cpu_is_noop() async {
-        let toggleActivationCount = AllocatedUnfairLock<Int>(initialState: 0)
+    func hiding_cpu_on_dashboard_preserves_menu_bar_configuration_and_sampling() async throws {
+        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: .default, showsMetricsBar: true)
+        let requests = AllocatedUnfairLock<[SystemInfoType: Bool]?>(initialState: nil)
         let sut = MetricsSettings(.testDependencies(
             systemInfoObserverClient: testDependency(of: SystemInfoObserverClient.self) {
-                $0.toggleActivation = { _ in
-                    toggleActivationCount.withLock { $0 += 1 }
-                }
-            }
+                $0.toggleActivation = { request in requests.withLock { $0 = request } }
+            },
+            userDefaultsClient: storage.client
         ))
         await sut.send(.monitorSystemMetricsToggleSwitched(.cpu, false))
-        #expect(toggleActivationCount.withLock(\.self) == 0)
+        #expect(!sut.systemMetricsConfiguration.showsCPU)
+        #expect(sut.metricsBarConfiguration.showsCPU)
+        #expect(requests.withLock { $0?[.cpu] } == true)
+        let data = try #require(storage.lock.withLock { $0[.systemMetricsConfiguration] })
+        #expect(try !JSONDecoder().decode(SystemMetricsConfiguration.self, from: data).showsCPU)
+    }
+
+    @MainActor @Test
+    func changing_bar_style_keeps_dashboard_preference_independent() async {
+        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: .default, showsMetricsBar: true)
+        let requests = AllocatedUnfairLock<[SystemInfoType: Bool]?>(initialState: nil)
+        let sut = MetricsSettings(.testDependencies(
+            systemInfoObserverClient: testDependency(of: SystemInfoObserverClient.self) {
+                $0.toggleActivation = { request in requests.withLock { $0 = request } }
+            },
+            userDefaultsClient: storage.client
+        ))
+        await sut.send(.monitorSystemMetricsToggleSwitched(.memory, false))
+        await sut.send(.memoryMenuBarStyleSelected(.linearGauge))
+        #expect(!sut.systemMetricsConfiguration.monitorsMemory)
+        #expect(sut.metricsBarConfiguration.showsMemory)
+        #expect(requests.withLock { $0?[.memory] } == true)
+        #expect(storage.currentMetricsBarConfiguration()?.memoryStyle == .linearGauge)
+        await sut.send(.memoryMenuBarStyleSelected(nil))
+        #expect(!sut.metricsBarConfiguration.showsMemory)
+        #expect(requests.withLock { $0?[.memory] } == false)
+        #expect(sut.metricsBarConfiguration.memoryStyle == .linearGauge)
+    }
+
+    @MainActor @Test
+    func presets_keep_dashboard_styles_and_custom_source_preferences() async {
+        var initial = MetricsBarConfiguration.default
+        initial.memoryStyle = .linearGauge
+        initial.showsBattery = true
+        let source = UUID()
+        initial.visibleCustomMetricsSourceIDs.insert(source)
+        let storage = UserDefaultsClient.storage(initialMetricsBarConfiguration: initial, showsMetricsBar: true)
+        let sut = MetricsSettings(.testDependencies(userDefaultsClient: storage.client))
+        let originalDashboard = sut.systemMetricsConfiguration
+        await sut.send(.runnerOnlyPresetSelected)
+        #expect(!sut.showsMetricsBar)
+        #expect(sut.metricsBarConfiguration == initial)
+        await sut.send(.cpuAndMemoryPresetSelected)
+        #expect(sut.showsMetricsBar)
+        #expect(sut.metricsBarConfiguration.showsCPU && sut.metricsBarConfiguration.showsMemory)
+        #expect(!sut.metricsBarConfiguration.showsBattery)
+        #expect(sut.metricsBarConfiguration.memoryStyle == .linearGauge)
+        #expect(sut.metricsBarConfiguration.visibleCustomMetricsSourceIDs == [source])
+        #expect(sut.systemMetricsConfiguration == originalDashboard)
     }
 }

@@ -64,10 +64,10 @@ struct SystemMetricsService {
         // CPU drives the runner and load alerts even when neither surface needs metrics.
         systemInfoObserverClient.toggleActivation([
             .cpu: true,
-            .memory: configuration.monitorsMemory && (dashboard || (barVisible && bar.showsMemory)),
-            .storage: configuration.monitorsStorage && (dashboard || (barVisible && bar.showsStorage)),
-            .battery: configuration.monitorsBattery && (dashboard || (barVisible && bar.showsBattery)),
-            .network: configuration.monitorsNetwork && (dashboard || (barVisible && bar.showsNetwork)),
+            .memory: (dashboard && configuration.monitorsMemory) || (barVisible && bar.showsMemory),
+            .storage: (dashboard && configuration.monitorsStorage) || (barVisible && bar.showsStorage),
+            .battery: (dashboard && configuration.monitorsBattery) || (barVisible && bar.showsBattery),
+            .network: (dashboard && configuration.monitorsNetwork) || (barVisible && bar.showsNetwork),
         ])
     }
 
