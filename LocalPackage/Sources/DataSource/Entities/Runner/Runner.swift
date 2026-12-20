@@ -18,20 +18,20 @@
  limitations under the License.
  */
 
-import Foundation
-
 public struct Runner: Sendable, Hashable, Identifiable {
     public var id: String
     public var isTemplate: Bool
     public var frameOrder: FrameOrder
     public var source: RunnerSource
+    public var galleryID: String?
 
     public var isCustom: Bool {
         if case .custom = source { true } else { false }
     }
 
-    public init(id: String, name: String, isTemplate: Bool, frameOrder: FrameOrder) {
+    public init(id: String, name: String, isTemplate: Bool, frameOrder: FrameOrder, galleryID: String? = nil) {
         self.id = id
+        self.galleryID = galleryID
         self.isTemplate = isTemplate
         self.frameOrder = frameOrder
         self.source = .custom(name: name)
@@ -55,14 +55,6 @@ public struct Runner: Sendable, Hashable, Identifiable {
     }
 
     public static let `default` = Runner(kind: .cat)
-
-    public static func ==(lhs: Runner, rhs: Runner) -> Bool {
-        lhs.id == rhs.id
-    }
-
-    public func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
 }
 
 extension Runner: Codable {
@@ -71,11 +63,13 @@ extension Runner: Codable {
         case name
         case isTemplate
         case frameOrder
+        case galleryID
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
+        galleryID = try container.decodeIfPresent(String.self, forKey: .galleryID)
         isTemplate = try container.decode(Bool.self, forKey: .isTemplate)
         frameOrder = try container.decode(FrameOrder.self, forKey: .frameOrder)
         let name = try container.decode(String.self, forKey: .name)
@@ -91,6 +85,7 @@ extension Runner: Codable {
         }
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(galleryID, forKey: .galleryID)
         try container.encode(name, forKey: .name)
         try container.encode(isTemplate, forKey: .isTemplate)
         try container.encode(frameOrder, forKey: .frameOrder)

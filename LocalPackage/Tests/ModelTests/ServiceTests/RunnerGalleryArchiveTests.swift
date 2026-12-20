@@ -65,6 +65,16 @@ struct RunnerGalleryArchiveTests {
         #expect(throws: (any Error).self) { try RunnerGalleryArchive.frames(from: unsafe, runnerName: "runner") }
     }
 
+    @Test
+    func galleryAcceptsThirtyFramesAndRejectsThirtyOne() throws {
+        let files = (0...30).map { ("frames/runner-frame-\($0).png", Data([1]), UInt16(0)) }
+        let valid = try RunnerGalleryArchive.frames(from: makeZip(Array(files.prefix(30))), runnerName: "runner")
+        #expect(valid.count == 30)
+        #expect(throws: (any Error).self) {
+            try RunnerGalleryArchive.frames(from: makeZip(files), runnerName: "runner")
+        }
+    }
+
     private func makeZip(_ files: [(String, Data, UInt16)]) -> Data {
         var local = Data()
         var central = Data()

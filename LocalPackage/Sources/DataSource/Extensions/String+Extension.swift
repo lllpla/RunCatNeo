@@ -29,6 +29,7 @@ extension String {
     static let lastLoadAlertDate = "LAST_LOAD_ALERT_DATE"
     static let systemMetricsConfiguration = "SYSTEM_METRICS_CONFIGURATION"
     static let updateInterval = "UPDATE_INTERVAL"
+    static let usesAccentColor = "USES_ACCENT_COLOR"
 
     public static let activityMonitor = "com.apple.ActivityMonitor"
     public static let finder = "com.apple.finder"

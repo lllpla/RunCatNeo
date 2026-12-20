@@ -131,7 +131,7 @@ struct DashboardView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 44)
             pinButton
-            MenuView(store: store)
+            MenuView(store: store.dashboardMenu)
         }
         .padding(.horizontal, 4)
     }

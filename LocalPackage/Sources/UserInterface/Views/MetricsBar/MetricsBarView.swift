@@ -128,9 +128,9 @@ struct MetricsBarView: View {
                 Text(verbatim: percentage.menuBarDescription)
             }
         case let .circularGauge(percentage):
-            context.drawCircularGauge(origin: point, size: indicatorSize, ratio: percentage.rawValue)
+            context.drawCircularGauge(origin: point, size: indicatorSize, ratio: percentage.ratio)
         case let .linearGauge(percentage):
-            context.drawLinearGauge(origin: point, size: indicatorSize, ratio: percentage.rawValue)
+            context.drawLinearGauge(origin: point, size: indicatorSize, ratio: percentage.ratio)
         case let .capacity(byteData):
             context.drawBlackText(origin: point, size: indicatorSize) {
                 Text(verbatim: byteData.menuBarDescription(type: .storage))

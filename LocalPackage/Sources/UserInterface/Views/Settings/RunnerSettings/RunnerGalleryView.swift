@@ -101,7 +101,17 @@ struct RunnerGalleryView: View {
             .frame(width: 100, height: 36)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            Text(runner.localizedDisplayName).font(.headline).lineLimit(1).help(runner.localizedDisplayName)
+            HStack(spacing: 6) {
+                Text(runner.localizedDisplayName).font(.headline).lineLimit(1).help(runner.localizedDisplayName)
+                if store.isNew(runner) {
+                    Text("galleryNew", bundle: .module)
+                        .font(.system(size: 9, weight: .bold))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.tint.opacity(0.16), in: Capsule())
+                        .foregroundStyle(.tint)
+                }
+            }
             Text(runner.author).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(runner.author)
             Button {
                 downloadTask = Task { await store.download(runner) }

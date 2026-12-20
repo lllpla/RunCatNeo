@@ -23,19 +23,40 @@ import SwiftUI
 
 struct CustomRunnerRowView: View {
     var runnerBundle: RunnerBundle
-    var deleteButtonTapped: () async -> Void
+    var editButtonTapped: () async -> Void
+    var removeButtonTapped: () async -> Void
 
     var body: some View {
         LabeledContent {
-            Button(role: .destructive) {
-                Task {
-                    await deleteButtonTapped()
+            HStack(spacing: 8) {
+                Button {
+                    Task {
+                        await editButtonTapped()
+                    }
+                } label: {
+                    Label {
+                        Text("edit\(runnerBundle.runner.formatted)", bundle: .module)
+                    } icon: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .labelStyle(.iconOnly)
                 }
-            } label: {
-                Image(systemName: "minus.circle")
+                .buttonStyle(.borderless)
+                Button(role: .destructive) {
+                    Task {
+                        await removeButtonTapped()
+                    }
+                } label: {
+                    Label {
+                        Text("remove\(runnerBundle.runner.formatted)", bundle: .module)
+                    } icon: {
+                        Image(systemName: "trash")
+                    }
+                    .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .tint(Color.red)
             }
-            .buttonStyle(.borderless)
-            .tint(Color.red)
         } label: {
             Label {
                 Text(runnerBundle.runner.formatted)

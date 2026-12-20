@@ -14,7 +14,6 @@ struct RunnerGalleryImportTests {
         let settings = CustomRunnerSettings(.testDependencies(
             appStateClient: .testDependency(state),
             dataClient: testDependency(of: DataClient.self) {
-                $0.convert = { _, _ in Data("png".utf8) }
                 $0.write = { _, url in written.withLock { $0.append(url.lastPathComponent) } }
             }
         ))
@@ -22,6 +21,11 @@ struct RunnerGalleryImportTests {
         try settings.importGalleryRunner(runner, frames: [.dummy(), .dummy()])
         let imported = try #require(settings.customRunnerBundleList.first?.runner)
         #expect(!imported.isTemplate)
+        let encoded = try JSONEncoder().encode(imported)
+        var renamed = try JSONDecoder().decode(Runner.self, from: encoded)
+        #expect(renamed.galleryID == runner.id)
+        renamed.source = .custom(name: "Renamed")
+        settings.customRunnerBundleList = [.init(runner: renamed, frame: .broken)]
         #expect(imported.frameOrder.order == [0, 1])
         #expect(written.withLock(\.self) == ["frame-0.png", "frame-1.png", "CUSTOM_RUNNERS.json"])
         #expect(state.withLock(\.runnerBundleLists.latestValue) != nil)

@@ -1,12 +1,13 @@
 import Compression
+import DataSource
 import Foundation
 
 enum RunnerGalleryArchive {
     private static let endOfCentralDirectorySignature: UInt32 = 0x06054b50
     private static let centralDirectorySignature: UInt32 = 0x02014b50
     private static let localFileHeaderSignature: UInt32 = 0x04034b50
-    private static let maximumEntries = 303
-    private static let maximumFrames = 300
+    private static let maximumEntries = FrameImage.maxCount + 3
+    private static let maximumFrames = FrameImage.maxCount
     private static let maximumFrameSize = 5 * 1024 * 1024
     private static let maximumTotalSize = 30 * 1024 * 1024
 
@@ -96,12 +97,14 @@ enum RunnerGalleryArchive {
             }
             let numberStart = name.index(name.startIndex, offsetBy: prefix.count)
             let numberEnd = name.index(name.endIndex, offsetBy: -4)
+            guard entries.count < maximumFrames else {
+                throw RCNError.customRunner(.frameLimitExceeded)
+            }
             guard numberStart < numberEnd,
                   let frameIndex = Int(name[numberStart..<numberEnd]),
                   frameIndex >= 0,
                   name[numberStart..<numberEnd].allSatisfy(\.isNumber),
                   String(frameIndex) == name[numberStart..<numberEnd],
-                  entries.count < maximumFrames,
                   flags & 0x2041 == 0,
                   method == 0 || method == 8,
                   compressed > 0,

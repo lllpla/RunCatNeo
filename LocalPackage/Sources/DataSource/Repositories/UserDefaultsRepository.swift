@@ -59,6 +59,11 @@ public struct UserDefaultsRepository: Sendable {
         }
     }
 
+    public var usesAccentColor: Bool {
+        get { userDefaultsClient.bool(.usesAccentColor) }
+        nonmutating set { userDefaultsClient.set(newValue, .usesAccentColor) }
+    }
+
     public var updateInterval: UpdateInterval {
         get { UpdateInterval(rawValue: userDefaultsClient.integer(.updateInterval)) ?? .default }
         nonmutating set { userDefaultsClient.set(newValue.rawValue, .updateInterval) }
@@ -130,6 +135,7 @@ public struct UserDefaultsRepository: Sendable {
             .speedDecreasesUnderLoad: false,
             .isFlippedHorizontally: false,
             .showsLoadAlert: false,
+            .usesAccentColor: false,
             .updateInterval: UpdateInterval.default.rawValue,
         ])
         if ProcessInfo.needsShowAllData {

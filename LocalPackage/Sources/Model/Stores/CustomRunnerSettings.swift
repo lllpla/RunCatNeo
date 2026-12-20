@@ -24,60 +24,47 @@ import Observation
 
 @MainActor @Observable
 public final class CustomRunnerSettings: Composable {
+    private let appDependencies: AppDependencies
     private let appStateClient: AppStateClient
+    private let dataClient: DataClient
+    private let fileManagerClient: FileManagerClient
     private let urlClient: URLClient
     private let uuidClient: UUIDClient
     private let logService: LogService
     private let runnerService: RunnerService
 
-    @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var index = Int.zero
-
     public var customRunnerBundleList: [RunnerBundle]
-    public var showingCustomRunnerEditorSheet: Bool
-    public var runnerName: String
-    public var isTemplate: Bool
-    public var frameImages: [FrameImage]
-    public var selectingFrameImage: FrameImage?
-    public var previewingFrameImage: FrameImage?
-    public var previewSpeed: Double
-    public var showingFileImporter: Bool
+    public var customRunnerEditor: CustomRunnerEditor?
     public var showingGuidancePopover: Bool
+    public var showingFileImporter: Bool
+    public var showingAlert: Bool
+    public var error: RCNError?
     public let action: (Action) async -> Void
-
-    public var canAdd: Bool {
-        !runnerName.isEmpty && !frameImages.isEmpty
-    }
 
     public init(
         _ appDependencies: AppDependencies,
         customRunnerBundleList: [RunnerBundle] = [],
-        showingCustomRunnerEditorSheet: Bool = false,
+        customRunnerEditor: CustomRunnerEditor? = nil,
         showingGuidancePopover: Bool = false,
-        runnerName: String = "",
-        isTemplate: Bool = true,
-        frameImages: [FrameImage] = [],
-        selectingFrameImage: FrameImage? = nil,
-        previewingFrameImage: FrameImage? = nil,
-        previewSpeed: Double = 1,
         showingFileImporter: Bool = false,
-        action: @escaping (Action) async -> Void =  { _ in }
+        showingAlert: Bool = false,
+        error: RCNError? = nil,
+        action: @escaping (Action) async -> Void = { _ in }
     ) {
+        self.appDependencies = appDependencies
         self.appStateClient = appDependencies.appStateClient
+        self.dataClient = appDependencies.dataClient
+        self.fileManagerClient = appDependencies.fileManagerClient
         self.urlClient = appDependencies.urlClient
         self.uuidClient = appDependencies.uuidClient
         self.logService = .init(appDependencies)
         self.runnerService = .init(appDependencies)
         self.customRunnerBundleList = customRunnerBundleList
-        self.showingCustomRunnerEditorSheet = showingCustomRunnerEditorSheet
+        self.customRunnerEditor = customRunnerEditor
         self.showingGuidancePopover = showingGuidancePopover
-        self.runnerName = runnerName
-        self.isTemplate = isTemplate
-        self.frameImages = frameImages
-        self.selectingFrameImage = selectingFrameImage
-        self.previewingFrameImage = previewingFrameImage
-        self.previewSpeed = previewSpeed
         self.showingFileImporter = showingFileImporter
+        self.showingAlert = showingAlert
+        self.error = error
         self.action = action
     }
 
@@ -86,28 +73,16 @@ public final class CustomRunnerSettings: Composable {
         case .viewAppeared:
             customRunnerBundleList = appStateClient.withLock(\.runnerBundleLists.latestValue)?
                 .filter(\.runner.isCustom) ?? []
-            task?.cancel()
-            task = Task { [weak self] in
-                while !Task.isCancelled {
-                    guard let self else { break }
-                    advanceFrameImage()
-                    try? await Task.sleep(for: .seconds(0.2 - 0.05 * previewSpeed))
-                }
-            }
-            
-        case .viewDisappeared:
-            task?.cancel()
-            task = nil
 
-        case let .deleteButtonTapped(runner):
+        case let .removeCustomRunnerButtonTapped(runner):
             guard let currentRunner = appStateClient.withLock(\.runnerBundles.latestValue)?.runner else {
                 return
             }
             do {
-                guard currentRunner != runner else {
+                guard currentRunner.id != runner.id else {
                     throw RCNError.customRunner(.runnerInUse)
                 }
-                customRunnerBundleList.removeAll { $0.runner == runner }
+                customRunnerBundleList.removeAll { $0.id == runner.id }
                 try runnerService.delete(customRunner: runner)
             } catch let error as RCNError {
                 await send(.errorOccurred(error))
@@ -115,8 +90,29 @@ public final class CustomRunnerSettings: Composable {
                 logService.critical(.deletingCustomRunnerFailed(error))
             }
 
+        case let .editCustomRunnerButtonTapped(runner):
+            guard case let .custom(name) = runner.source else { return }
+            do {
+                let frameImages = try runnerService.loadFrameImages(of: runner)
+                customRunnerEditor = .init(
+                    appDependencies,
+                    id: uuidClient.create(),
+                    mode: .edit(runner),
+                    runnerName: name,
+                    isTemplate: runner.isTemplate,
+                    frameImages: frameImages,
+                    action: { [weak self] in
+                        await self?.send(.customRunnerEditor($0))
+                    }
+                )
+            } catch let error as RCNError {
+                await send(.errorOccurred(error))
+            } catch {
+                logService.critical(.unknown(error))
+            }
+
         case let .customRunnerRowMoved(indexSet, offset):
-            customRunnerBundleList.move(fromOffsets: indexSet, toOffset: offset)
+            customRunnerBundleList.moveSubranges(RangeSet(indexSet.rangeView), to: offset)
             do {
                 try runnerService.move(fromOffsets: indexSet, toOffset: offset)
             } catch {
@@ -124,114 +120,73 @@ public final class CustomRunnerSettings: Composable {
             }
 
         case .addCustomRunnerButtonTapped:
-            showingCustomRunnerEditorSheet = true
-
-        case .cancelButtonTapped:
-            showingCustomRunnerEditorSheet = false
-
-        case .sheetDismissed:
-            runnerName = ""
-            isTemplate = true
-            frameImages.removeAll()
-            selectingFrameImage = nil
-            previewingFrameImage = nil
-            previewSpeed = 1
-
-        case let .renderingModePickerSelected(renderingMode):
-            isTemplate = renderingMode.isTemplate
-            
-        case let .frameImageCellTapped(frameImage):
-            selectingFrameImage = frameImage
-
-        case .collectionBackgroundTapped:
-            selectingFrameImage = nil
-            
-        case let .filesDropped(urls):
-            do {
-                let sortedURLs = urls.sorted {
-                    $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+            customRunnerEditor = .init(
+                appDependencies,
+                id: uuidClient.create(),
+                action: { [weak self] in
+                    await self?.send(.customRunnerEditor($0))
                 }
-                try sortedURLs.forEach { url in
-                    if url.pathExtension.lowercased() == "png" {
-                        try appendFrameImage(from: url)
-                    }
-                }
-            } catch let error as RCNError {
-                await send(.errorOccurred(error))
-            } catch {
-                logService.error(.importingFrameImagesFailed(error))
-            }
-            
-        case .addFrameButtonTapped:
+            )
+
+        case .importRunnerArchiveButtonTapped:
             showingFileImporter = true
-            
-        case .deleteFrameButtonTapped:
-            guard let frameImage = selectingFrameImage,
-                  let index = frameImages.firstIndex(of: frameImage) else {
+
+        case let .fileImporterResponse(.success(url)):
+            guard urlClient.startAccessingSecurityScopedResource(url) else {
+                await send(.errorOccurred(.customRunner(.loadingFailed)))
                 return
             }
-            frameImages.remove(at: index)
-            selectingFrameImage = if index < frameImages.count {
-                frameImages[index]
-            } else {
-                frameImages.last
+            defer {
+                urlClient.stopAccessingSecurityScopedResource(url)
             }
-            advanceFrameImage()
-            
-        case let .fileImporterResponse(.success(urls)):
             do {
-                for url in urls {
-                    guard urlClient.startAccessingSecurityScopedResource(url) else { continue }
-                    defer {
-                        urlClient.stopAccessingSecurityScopedResource(url)
+                let archivedRunner = try loadArchivedRunner(from: url)
+                customRunnerEditor = .init(
+                    appDependencies,
+                    id: uuidClient.create(),
+                    runnerName: archivedRunner.runnerName,
+                    isTemplate: archivedRunner.isTemplate,
+                    frameImages: archivedRunner.cgImages.map { FrameImage(id: uuidClient.create(), cgImage: $0) },
+                    action: { [weak self] in
+                        await self?.send(.customRunnerEditor($0))
                     }
-                    try appendFrameImage(from: url)
-                }
-            } catch let error as RCNError {
-                await send(.errorOccurred(error))
-            } catch {
-                logService.error(.importingFrameImagesFailed(error))
-            }
-            
-        case let .fileImporterResponse(.failure(error)):
-            logService.error(.importingFrameImagesFailed(error))
-            
-        case .addButtonTapped:
-            guard let frameImage = frameImages.first else { return }
-            do {
-                guard runnerService.validate(customRunnerName: runnerName) else {
-                    throw RCNError.customRunner(.nameAlreadyExists)
-                }
-                let runner = Runner(
-                    id: uuidClient.create().uuidString,
-                    name: runnerName,
-                    isTemplate: isTemplate,
-                    frameOrder: .custom(frameImages.indices.map(\.self))
                 )
-                do {
-                    let frame = try runnerService.convertToCustomFrame(from: frameImage)
-                    try runnerService.add(customRunner: runner, with: frameImages)
-                    customRunnerBundleList.append(.init(runner: runner, frame: frame))
-                } catch {
-                    logService.critical(.savingCustomRunnerFailed(error))
-                    throw RCNError.customRunner(.savingFailed)
-                }
-                showingCustomRunnerEditorSheet = false
             } catch let error as RCNError {
                 await send(.errorOccurred(error))
             } catch {
-                logService.critical(.unknown(error))
+                await send(.errorOccurred(.customRunner(.loadingFailed)))
             }
+
+        case .fileImporterResponse(.failure):
+            await send(.errorOccurred(.customRunner(.loadingFailed)))
 
         case .guidanceButtonTapped:
             showingGuidancePopover = true
 
-        case .errorOccurred:
+        case .customRunnerEditor(.cancelButtonTapped):
+            customRunnerEditor = nil
+
+        case let .customRunnerEditor(.customRunnerSaved(runnerBundle)):
+            if let index = customRunnerBundleList.firstIndex(where: { $0.id == runnerBundle.id }) {
+                customRunnerBundleList[index] = runnerBundle
+            } else {
+                customRunnerBundleList.append(runnerBundle)
+            }
+            customRunnerEditor = nil
+
+        case .customRunnerEditor:
             return
+
+        case let .errorOccurred(error):
+            self.error = error
+            showingAlert = true
         }
     }
 
     public func importGalleryRunner(_ entry: GalleryRunner, frames: [FrameImage]) throws {
+        guard frames.count <= FrameImage.maxCount else {
+            throw RCNError.customRunner(.frameLimitExceeded)
+        }
         guard let first = frames.first else {
             throw RCNError.customRunner(.invalidFrameImage)
         }
@@ -242,52 +197,35 @@ public final class CustomRunnerSettings: Composable {
             id: uuidClient.create().uuidString,
             name: entry.displayName,
             isTemplate: entry.isTemplate,
-            frameOrder: .custom(Array(frames.indices))
+            frameOrder: .custom(Array(frames.indices)),
+            galleryID: entry.id
         )
         let frame = try runnerService.convertToCustomFrame(from: first)
         try runnerService.add(customRunner: runner, with: frames)
         customRunnerBundleList.append(.init(runner: runner, frame: frame))
     }
 
-    private func advanceFrameImage() {
-        if frameImages.isEmpty {
-            previewingFrameImage = nil
-        } else {
-            index = min(frameImages.count - 1, (index + 1) % frameImages.count)
-            previewingFrameImage = frameImages[index]
+    private func loadArchivedRunner(from url: URL) throws -> ArchivedRunner {
+        let attributes = try fileManagerClient.attributesOfItem(url.path(percentEncoded: false))
+        guard let fileSize = attributes[.size] as? Int, fileSize <= ArchivedRunner.maxFileSize else {
+            throw RCNError.customRunner(.invalidRunnerArchive)
         }
-    }
-
-    private func appendFrameImage(from url: URL) throws {
-        guard let nsImage = NSImage(contentsOf: url),
-              let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              cgImage.height == 36,
-              (10 ... 100).contains(cgImage.width) else {
-            throw RCNError.customRunner(.invalidFrameImage)
-        }
-        guard frameImages.count < 30 else {
-            throw RCNError.customRunner(.frameLimitExceeded)
-        }
-        frameImages.append(.init(id: uuidClient.create(), cgImage: cgImage))
+        return try ArchivedRunner(
+            data: dataClient.read(url),
+            languageCode: Bundle.main.preferredLocalizations.first
+        )
     }
 
     public enum Action: Sendable {
         case viewAppeared
-        case viewDisappeared
-        case deleteButtonTapped(Runner)
+        case removeCustomRunnerButtonTapped(Runner)
+        case editCustomRunnerButtonTapped(Runner)
         case customRunnerRowMoved(IndexSet, Int)
         case addCustomRunnerButtonTapped
-        case cancelButtonTapped
-        case sheetDismissed
-        case renderingModePickerSelected(RenderingMode)
-        case frameImageCellTapped(FrameImage)
-        case collectionBackgroundTapped
-        case filesDropped([URL])
-        case addFrameButtonTapped
-        case deleteFrameButtonTapped
-        case fileImporterResponse(Result<[URL], any Error>)
-        case addButtonTapped
+        case importRunnerArchiveButtonTapped
+        case fileImporterResponse(Result<URL, any Error>)
         case guidanceButtonTapped
+        case customRunnerEditor(CustomRunnerEditor.Action)
         case errorOccurred(RCNError)
     }
 }

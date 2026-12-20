@@ -22,7 +22,7 @@ import Model
 import SwiftUI
 
 struct RunnerPreviewView: View {
-    @Bindable var store: CustomRunnerSettings
+    @Bindable var store: CustomRunnerEditor
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
@@ -40,7 +40,7 @@ struct RunnerPreviewView: View {
             .padding(4)
             .border(Color(.separatorColor))
             Slider(value: $store.previewSpeed, in: 0 ... 3, step: 1) {
-                EmptyView()
+                Text("previewSpeed", bundle: .module)
             } minimumValueLabel: {
                 Image(systemName: "tortoise.fill")
             } maximumValueLabel: {
