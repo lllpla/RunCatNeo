@@ -74,16 +74,20 @@ struct SystemMetricsService {
     func updateMetrics(from systemInfoBundle: SystemInfoBundle) {
         appStateClient.send(\.metrics, default: .init()) { metrics in
             metrics.systemInfoBundle = systemInfoBundle
-            if let value = systemInfoBundle.cpuInfo?.percentage.value {
+            if systemInfoBundle.sampledMetrics?.contains(.cpu) != false,
+               let value = systemInfoBundle.cpuInfo?.percentage.value {
                 metrics.cpuRingBuffer.append(value)
             }
-            if let value = systemInfoBundle.memoryInfo?.percentage.value {
+            if systemInfoBundle.sampledMetrics?.contains(.memory) != false,
+               let value = systemInfoBundle.memoryInfo?.percentage.value {
                 metrics.memoryRingBuffer.append(value)
             }
-            if let value = systemInfoBundle.storageInfo?.percentage.value {
+            if systemInfoBundle.sampledMetrics?.contains(.storage) != false,
+               let value = systemInfoBundle.storageInfo?.percentage.value {
                 metrics.storageRingBuffer.append(value)
             }
-            if let networkInfo = systemInfoBundle.networkInfo {
+            if systemInfoBundle.sampledMetrics?.contains(.network) != false,
+               let networkInfo = systemInfoBundle.networkInfo {
                 metrics.networkRingBuffer.append(networkInfo.upload.byteCount + networkInfo.download.byteCount)
             }
         }

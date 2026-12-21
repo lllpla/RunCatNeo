@@ -97,7 +97,9 @@ public final class Dashboard: Composable {
             if !isPreview { systemMetricsService.setDashboardVisible(true) }
             systemMetricsConfiguration = userDefaultsRepository.systemMetricsConfiguration
             displayedDate = dateClient.now()
-            if let metrics = appStateClient.withLock(\.metrics.latestValue) {
+            if var metrics = appStateClient.withLock(\.metrics.latestValue) {
+                // The preceding panel session may still be cached in AppState.
+                if !isPreview { metrics.systemInfoBundle = systemMetricsService.currentSystemInfoBundle }
                 updateMetrics(metrics)
             }
             task?.cancel()

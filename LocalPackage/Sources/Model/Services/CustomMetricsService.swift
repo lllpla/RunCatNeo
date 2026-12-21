@@ -21,9 +21,12 @@
 import DataSource
 import Foundation
 import ImageIO
+import os
 import UniformTypeIdentifiers
 
 struct CustomMetricsService {
+    private static let metricsLog = os.Logger(subsystem: "com.kyome.Neo.RunCat", category: "CustomMetrics")
+
     private let appStateClient: AppStateClient
     private let dataClient: DataClient
     private let dateClient: DateClient
@@ -258,8 +261,9 @@ struct CustomMetricsService {
     }
 
     private func emitSuccess(snapshot: CustomMetricsSnapshot, for source: CustomMetricsSource, symbolImageData: Data?) {
-        appStateClient.withLock { appState in
-            guard !Task.isCancelled else { return }
+        let becameReadable = appStateClient.withLock { appState in
+            guard !Task.isCancelled else { return false }
+            let previous = appState.metrics.latestValue?.customMetricsBundles.first { $0.id == source.id }
             updateBundles(in: &appState) { bundles in
                 if let index = bundles.firstIndex(where: { $0.id == source.id }) {
                     bundles[index].snapshot = snapshot
@@ -273,6 +277,10 @@ struct CustomMetricsService {
                     ))
                 }
             }
+            return previous?.isFailed != false
+        }
+        if becameReadable {
+            Self.metricsLog.notice("Custom metric source loaded")
         }
     }
 

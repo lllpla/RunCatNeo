@@ -64,8 +64,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                     let stream = systemInfoObserverClient.systemInfoStream()
                     for await value in stream {
                         systemMetricsService.updateMetrics(from: value)
-                        runnerService.updateRunnerSpeed(from: value.cpuInfo)
-                        alertService.checkAndNotify(cpuPercentage: value.cpuInfo?.percentage.value)
+                        if value.sampledMetrics?.contains(.cpu) != false {
+                            runnerService.updateRunnerSpeed(from: value.cpuInfo)
+                            alertService.checkAndNotify(cpuPercentage: value.cpuInfo?.percentage.value)
+                        }
                     }
                 }
             }

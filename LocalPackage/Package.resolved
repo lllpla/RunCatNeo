@@ -45,15 +45,6 @@
         "revision" : "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
         "version" : "1.18.0"
       }
-    },
-    {
-      "identity" : "systeminfokit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Kyome22/SystemInfoKit.git",
-      "state" : {
-        "revision" : "271bd3a558aee756d150fdc7a1bc21489c4560b7",
-        "version" : "8.1.0"
-      }
     }
   ],
   "version" : 3
