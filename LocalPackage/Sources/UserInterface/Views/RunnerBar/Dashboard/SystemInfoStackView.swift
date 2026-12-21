@@ -24,6 +24,7 @@ import SystemInfoKit
 
 struct SystemInfoStackView: View {
     var systemInfoBundle: SystemInfoBundle
+    var configuration: SystemMetricsConfiguration
     var trend: MetricTrend
     var topCPUProcesses: [ProcessUsage]
     var topMemoryProcesses: [ProcessUsage]
@@ -37,20 +38,20 @@ struct SystemInfoStackView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let cpuInfo = systemInfoBundle.cpuInfo {
-                card(info: cpuInfo)
+            if configuration.showsCPU {
+                card(info: systemInfoBundle.cpuInfo, placeholder: CPUInfo.zero)
             }
-            if let memoryInfo = systemInfoBundle.memoryInfo {
-                card(info: memoryInfo)
+            if configuration.monitorsMemory {
+                card(info: systemInfoBundle.memoryInfo, placeholder: MemoryInfo.zero)
             }
-            if let storageInfo = systemInfoBundle.storageInfo {
-                card(info: storageInfo)
+            if configuration.monitorsStorage {
+                card(info: systemInfoBundle.storageInfo, placeholder: StorageInfo.zero)
             }
-            if let batteryInfo = systemInfoBundle.batteryInfo?.simulated(isPreview) {
-                card(info: batteryInfo)
+            if configuration.monitorsBattery {
+                card(info: systemInfoBundle.batteryInfo?.simulated(isPreview), placeholder: BatteryInfo.zero)
             }
-            if let networkInfo = systemInfoBundle.networkInfo?.masked(isPreview) {
-                card(info: networkInfo)
+            if configuration.monitorsNetwork {
+                card(info: systemInfoBundle.networkInfo?.masked(isPreview), placeholder: NetworkInfo.zero)
             }
         }
         .coordinateSpace(name: "systemInfoStack")
@@ -110,18 +111,22 @@ struct SystemInfoStackView: View {
         return .point(UnitPoint(x: .zero, y: verticalPosition))
     }
 
-    private func card(info: any SystemInfo) -> some View {
-        SystemMetricCardView(
-            info: info,
-            trend: trend.values(for: info.type),
-            trendScale: trend.scale(for: info.type)
+    private func card<Info: SystemInfo>(info: Info?, placeholder: Info) -> some View {
+        let type = placeholder.type
+        return SystemMetricCardView(
+            info: info ?? placeholder,
+            trend: info == nil ? [] : trend.values(for: type),
+            trendScale: trend.scale(for: type),
+            isLoading: info == nil
         )
         .background {
-            GeometryReader { geometry in
-                Color.clear.preference(
-                    key: ProcessMetricFramesPreferenceKey.self,
-                    value: [info.type: geometry.frame(in: .named("systemInfoStack"))]
-                )
+            if info != nil {
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: ProcessMetricFramesPreferenceKey.self,
+                        value: [type: geometry.frame(in: .named("systemInfoStack"))]
+                    )
+                }
             }
         }
     }

@@ -41,6 +41,7 @@ struct DashboardView: View {
                 header
                 SystemInfoStackView(
                     systemInfoBundle: store.systemInfoBundle,
+                    configuration: store.systemMetricsConfiguration,
                     trend: trend,
                     topCPUProcesses: store.topCPUProcesses,
                     topMemoryProcesses: store.topMemoryProcesses,

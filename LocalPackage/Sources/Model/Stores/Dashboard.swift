@@ -34,6 +34,7 @@ public final class Dashboard: Composable {
 
     @ObservationIgnored private var task: Task<Void, Never>?
 
+    public private(set) var systemMetricsConfiguration: SystemMetricsConfiguration
     public var appName: String
     public var systemInfoBundle: SystemInfoBundle
     public var cpuRingBuffer: RingBuffer
@@ -51,7 +52,7 @@ public final class Dashboard: Composable {
     public init(
         _ appDependencies: AppDependencies,
         appName: String? = nil,
-        systemInfoBundle: SystemInfoBundle = .cpuZero(),
+        systemInfoBundle: SystemInfoBundle = .init(),
         cpuRingBuffer: RingBuffer = .init(),
         memoryRingBuffer: RingBuffer = .init(),
         storageRingBuffer: RingBuffer = .init(),
@@ -70,6 +71,7 @@ public final class Dashboard: Composable {
         self.logService = .init(appDependencies)
         self.systemMetricsService = .init(appDependencies)
         self.userDefaultsRepository = .init(appDependencies.userDefaultsClient)
+        self.systemMetricsConfiguration = userDefaultsRepository.systemMetricsConfiguration
         self.appName = appName ?? appStateClient.withLock(\.name)
         self.systemInfoBundle = systemInfoBundle
         self.cpuRingBuffer = cpuRingBuffer
@@ -93,6 +95,7 @@ public final class Dashboard: Composable {
         case let .viewAppeared(screenName):
             logService.notice(.screenView(name: screenName))
             if !isPreview { systemMetricsService.setDashboardVisible(true) }
+            systemMetricsConfiguration = userDefaultsRepository.systemMetricsConfiguration
             displayedDate = dateClient.now()
             if let metrics = appStateClient.withLock(\.metrics.latestValue) {
                 updateMetrics(metrics)
@@ -133,7 +136,7 @@ public final class Dashboard: Composable {
             topCPUProcesses = []
             topMemoryProcesses = []
             customMetricsBundles = []
-            systemInfoBundle = .cpuZero()
+            systemInfoBundle = .init()
             if !isPreview { systemMetricsService.setDashboardVisible(false) }
 
         case .dashboardMenu:
@@ -151,6 +154,7 @@ public final class Dashboard: Composable {
         guard !Task.isCancelled else { return }
         var visibleInfo = metrics.systemInfoBundle
         let configuration = userDefaultsRepository.systemMetricsConfiguration
+        if systemMetricsConfiguration != configuration { systemMetricsConfiguration = configuration }
         if !configuration.showsCPU { visibleInfo.cpuInfo = nil }
         if !configuration.monitorsMemory { visibleInfo.memoryInfo = nil }
         if !configuration.monitorsStorage { visibleInfo.storageInfo = nil }

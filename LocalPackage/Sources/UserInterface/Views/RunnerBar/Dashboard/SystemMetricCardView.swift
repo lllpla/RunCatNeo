@@ -27,6 +27,7 @@ struct SystemMetricCardView: View {
     var info: any SystemInfo
     var trend: [Double]
     var trendScale: Double
+    var isLoading = false
 
     private var accent: MetricAccent {
         theme.accent(for: info.type)
@@ -93,8 +94,23 @@ struct SystemMetricCardView: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             iconBadge
-            metricContent
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if isLoading {
+                    // Reserve the live layout, but never show synthetic zero readings.
+                    metricContent.hidden().accessibilityHidden(true)
+                        .overlay(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                metricLabel
+                                Text("metricUpdating", bundle: .module)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                } else {
+                    metricContent
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             LineGraphView(values: trend, accent: accent.color, scale: trendScale)
         }
         .padding(.horizontal, 14)
@@ -111,12 +127,16 @@ struct SystemMetricCardView: View {
         }
     }
 
+    private var metricLabel: some View {
+        Text(label, bundle: .module)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(theme.ink.opacity(0.72))
+            .lineLimit(1)
+    }
+
     private var standardContent: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label, bundle: .module)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(theme.ink.opacity(0.72))
-                .lineLimit(1)
+            metricLabel
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Text(verbatim: value)
                     .font(.system(size: 23, weight: .bold, design: .rounded))
@@ -129,10 +149,11 @@ struct SystemMetricCardView: View {
                 detailView
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: 28, alignment: .leading)
-            if let barValue {
-                BarGraphView(value: barValue, accent: accent.color, height: 6)
-            }
+            // Battery details can occupy three lines while charging.
+            .frame(height: info.type == .battery ? 44 : 28, alignment: .leading)
+            // A zero sample must occupy the same space as a nonzero sample.
+            BarGraphView(value: barValue ?? 0, accent: accent.color, height: 6)
+                .opacity(barValue == nil ? 0 : 1)
         }
         .frame(minHeight: 52, alignment: .leading)
     }

@@ -27,6 +27,13 @@
         "identifier" : "ModelTests",
         "name" : "ModelTests"
       }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:LocalPackage",
+        "identifier" : "UserInterfaceTests",
+        "name" : "UserInterfaceTests"
+      }
     }
   ],
   "version" : 1
